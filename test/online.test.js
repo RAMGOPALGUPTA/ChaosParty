@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { WebSocket } from "ws";
+import { createGameServer } from "../server.js";
+async function setup(t) {
+  const server = createGameServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const port = server.address().port;
+  const clients = [];
+  t.after(() => {
+    clients.forEach((ws) => ws.terminate());
+    server.close();
+  });
+  async function client() {
+    const ws = new WebSocket("ws://127.0.0.1:" + port + "/game");
+    clients.push(ws);
+    const messages = [];
+    ws.on("message", (v) => messages.push(JSON.parse(v.toString())));
+    await once(ws, "open");
+    return {
+      ws,
+      send: (m) => ws.send(JSON.stringify(m)),
+      async get(type, check = () => true, timeout = 9000) {
+        const until = Date.now() + timeout;
+        while (Date.now() < until) {
+          const idx = messages.findIndex((m) => m.type === type && check(m));
+          if (idx >= 0) return messages.splice(idx, 1)[0];
+          await new Promise((r) => setTimeout(r, 15));
+        }
+        throw Error("Missing " + type);
+      },
+    };
+  }
+  return { port, client };
+}
+test("two clients join, server enforces host, validates inputs, resumes and returns to room", async (t) => {
+  const { client, port } = await setup(t);
+  const health = await (
+    await fetch("http://127.0.0.1:" + port + "/api/chaos")
+  ).json();
+  assert.equal(health.version, 1);
+  const a = await client(),
+    b = await client();
+  a.send({ type: "create", mode: 2, name: "Host" });
+  const { code } = await a.get("lobby");
+  b.send({ type: "join", code, name: "Guest" });
+  const { token } = await b.get("token");
+  assert.equal((await b.get("lobby")).you, 1);
+  b.send({ type: "start" });
+  const c = await client();
+  c.send({ type: "join", code, name: "Third" });
+  assert.equal((await c.get("lobby")).people.length, 3);
+  c.send({ type: "leave" });
+  await a.get("lobby", (m) => m.people.length === 2);
+  a.send({ type: "start" });
+  const game = await a.get("start");
+  assert.equal(game.seed, (await b.get("start")).seed);
+  assert.equal(game.state.players.length, 8);
+  b.ws.close();
+  await once(b.ws, "close");
+  const back = await client();
+  back.send({ type: "resume", code, token });
+  assert.equal((await back.get("start")).you, 1);
+  await back.get("snapshot", (m) => m.state.t > 0);
+  back.send({ type: "input", x: 10000, y: 90, score: 123, finish: 2 });
+  const s = (await a.get("snapshot", (m) => m.state.t > 0.2)).state;
+  assert.ok(s.players[1].x > game.state.players[1].x);
+  assert.ok(Math.abs(s.players[1].vx) < 9);
+  assert.equal(s.players[1].score, 0);
+  assert.equal(s.players[1].finish, 0);
+  const end = await a.get("end");
+  assert.ok(end.state.over);
+  assert.deepEqual(end.state, (await back.get("end")).state);
+  assert.equal((await back.get("lobby")).code, code);
+});
+test("matchmaking fills an eight-player public game and rejects late joins", async (t) => {
+  const { client } = await setup(t);
+  const group = await Promise.all(Array.from({ length: 8 }, client));
+  for (const c of group) c.send({ type: "quick", mode: 1 });
+  const starts = await Promise.all(group.map((c) => c.get("start")));
+  assert.equal(new Set(starts.map((m) => m.seed)).size, 1);
+  assert.equal(new Set(starts.map((m) => m.you)).size, 8);
+  assert.equal(starts[0].state.players.filter((p) => p.bot).length, 0);
+  const other = await client();
+  other.send({ type: "join", code: (await group[0].get("token")).code });
+  assert.match((await other.get("error")).message, /progress/);
+});

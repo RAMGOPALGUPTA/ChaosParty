@@ -1,0 +1,123 @@
+// Same-origin request/response transport used by the hosted worker.
+// Keep one request in flight and retain one-shot presses until acknowledged.
+export function remote(start, receive) {
+  let code = start.code,
+    secret,
+    closed = false,
+    playing = false,
+    finished = false,
+    timer,
+    pending = {},
+    command = "",
+    lastLobby = "",
+    failures = 0;
+  const post = async (payload) => {
+    const res = await fetch("/api/party", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) throw Error("room service");
+    return res.json();
+  };
+  const merge = (input) => {
+    pending = {
+      x: input.x,
+      z: input.z,
+      jump: !!(pending.jump || input.jump),
+      dash: !!(pending.dash || input.dash),
+      punch: !!(pending.punch || input.punch),
+    };
+  };
+  async function poll() {
+    if (closed || finished) return;
+    const began = performance.now(),
+      input = pending,
+      op = command;
+    pending = { x: input.x, z: input.z };
+    command = "";
+    try {
+      const m = await post(
+        !secret ? start : { type: op || "sync", code, secret, input },
+      );
+      if (closed) return;
+      if (m.type === "error" || m.error) {
+        receive({ type: "error", message: m.message || m.error });
+        return;
+      }
+      failures = 0;
+      if (m.type === "busy") {
+        merge({ ...input, x: pending.x, z: pending.z });
+        command = op;
+      }
+      if (m.secret) {
+        secret = m.secret;
+        code = m.code;
+        delete m.secret;
+      }
+      if (m.type === "notice") receive(m);
+      if (m.type === "lobby") {
+        const key = JSON.stringify([m.people, m.you, m.code]);
+        if (lastLobby !== key) {
+          receive(m);
+          lastLobby = key;
+        }
+        playing = false;
+      } else if (m.type === "frame") {
+        if (!playing) receive({ ...m, type: "start" });
+        else receive({ type: "snapshot", state: m.state });
+        playing = true;
+        lastLobby = "";
+      } else if (m.type === "end") {
+        if (!playing) {
+          receive({ ...m, type: "start", state: { ...m.state, over: false } });
+        }
+        pending = {};
+        lastLobby = "";
+        finished = true;
+        playing = false;
+        receive(m);
+        return;
+      }
+    } catch {
+      if (closed) return;
+      merge({ ...input, x: pending.x, z: pending.z });
+      if (op === "return") command = op;
+      if (++failures >= 4 || !secret) {
+        receive({
+          type: "error",
+          message: "Room service unavailable. Please retry.",
+        });
+        return;
+      }
+      receive({ type: "retry" });
+    }
+    timer = setTimeout(
+      poll,
+      Math.max(
+        12,
+        (command ? 0 : playing ? 92 : 650) - (performance.now() - began),
+      ),
+    );
+  }
+  poll();
+  return {
+    send(msg) {
+      if (msg.type === "leave") {
+        closed = true;
+        clearTimeout(timer);
+        if (secret) post({ type: "leave", code, secret }).catch(() => {});
+        return;
+      }
+      if (msg.type === "input") merge(msg);
+      else if (msg.type === "start" || msg.type === "return") {
+        command = msg.type;
+        if (finished) {
+          finished = false;
+          poll();
+        }
+      }
+    },
+  };
+}

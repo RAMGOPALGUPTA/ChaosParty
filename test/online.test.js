@@ -86,3 +86,31 @@ test("matchmaking fills an eight-player public game and rejects late joins", asy
   other.send({ type: "join", code: (await group[0].get("token")).code });
   assert.match((await other.get("error")).message, /progress/);
 });
+test("WebSocket room enforces custom capacity and knockout rules", async (t) => {
+  const { client } = await setup(t),
+    host = await client(),
+    guest = await client(),
+    extra = await client();
+  const settings = {
+    capacity: 2,
+    bots: false,
+    difficulty: 2,
+    lives: 1,
+    chaos: false,
+    time: 30,
+  };
+  host.send({ type: "create", mode: 5, settings });
+  const { code } = await host.get("lobby");
+  host.send({ type: "start" });
+  assert.match((await host.get("notice")).message, /another player/);
+  guest.send({ type: "join", code, hat: 2 });
+  await guest.get("lobby");
+  extra.send({ type: "join", code });
+  assert.match((await extra.get("error")).message, /full/);
+  host.send({ type: "start" });
+  const round = await guest.get("start");
+  assert.deepEqual(round.state.settings, settings);
+  assert.equal(round.state.players.length, 2);
+  assert.equal(round.state.players[1].hat, 2);
+  assert.equal(round.state.players[0].lives, 1);
+});

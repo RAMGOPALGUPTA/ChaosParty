@@ -5,6 +5,12 @@ export const user = {
   skin: 0,
   trail: 0,
   owned: [0],
+  hat: 0,
+  unlocked: [0],
+  spins: 1,
+  extra: 0,
+  completed: 0,
+  difficulty: 1,
   xp: 0,
   coins: 0,
   wins: 0,
@@ -40,6 +46,7 @@ export function today() {
   if (user.day !== day()) {
     user.day = day();
     user.quests = [0, 0, 0];
+    user.spins = 1;
     user.claimed = [false, false, false];
     save();
   }
@@ -60,12 +67,19 @@ export function results(map, state, p, place) {
   user.xp += xp;
   user.coins += coins;
   user.games++;
-  user.stars += p.score;
+  if (map.id === 3 || map.race) user.stars += p.score;
+  if (done && ++user.completed % 3 === 0) user.extra++;
   if (win) user.wins++;
   if (done) user.quests[0]++;
-  user.quests[1] += p.score;
+  if (map.id === 3 || map.race) user.quests[1] += p.score;
   if (done && place <= 3) user.quests[2]++;
-  const value = map.race ? p.finish : map.id === 3 ? p.score : p.out || state.t;
+  const value = map.race
+    ? p.finish
+    : [3, 6].includes(map.id)
+      ? p.score
+      : map.id === 5
+        ? p.kos
+        : p.out || state.t;
   if (
     done &&
     (user.best[map.id] == null ||

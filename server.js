@@ -12,10 +12,13 @@ import {
   step,
   clamp,
   ranking,
+  rules,
 } from "./src/world.js";
+import { openDB } from "./backend/sqlite.js";
+import { api } from "./backend/api.js";
 import { clean } from "./src/profile.js";
 
-const dist = resolve("dist");
+const dist = resolve("dist/client");
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css",
@@ -31,7 +34,8 @@ const send = (ws, msg) => {
 };
 const idx = (n, max) => (Number.isInteger(n) && n >= 0 && n < max ? n : 0);
 const axis = (n) => (Number.isFinite(n) ? clamp(n, -1, 1) : 0);
-export function createGameServer() {
+export function createGameServer({ path = ":memory:" } = {}) {
+  const db = openDB(path);
   const rooms = new Map(),
     board = [];
   const http = createServer(async (req, res) => {
@@ -50,6 +54,9 @@ export function createGameServer() {
         "Cache-Control": "no-store",
       });
       return res.end(JSON.stringify({ version: 1, rooms: rooms.size, board }));
+    }
+    if (url.pathname.startsWith("/api/")) {
+      return serveAPI(req, res, db);
     }
     const file = resolve(
       dist,
@@ -74,7 +81,7 @@ export function createGameServer() {
     maxPayload: 1536,
     perMessageDeflate: false,
   });
-  function addRoom(mode, quick) {
+  function addRoom(mode, quick, settings = {}) {
     let code;
     do {
       code = Array.from(
@@ -87,6 +94,7 @@ export function createGameServer() {
       code,
       quick,
       members: [],
+      settings: rules(settings),
       start: quick ? Date.now() + 8000 : 0,
     };
     rooms.set(code, room);
@@ -103,6 +111,7 @@ export function createGameServer() {
         you: i,
         mode: r.mode,
         quick: r.quick,
+        settings: r.settings,
         wait: r.quick ? Math.max(0, r.start - Date.now()) : 0,
         people: r.members.map((m) => m.info),
       });
@@ -110,12 +119,19 @@ export function createGameServer() {
   }
   function begin(r) {
     if (r.game || !r.members.length) return;
+    if (!r.settings.bots && r.members.length < 2)
+      return send(r.members[0].ws, {
+        type: "notice",
+        message: "Wait for another player.",
+      });
     const seed = randomInt(1000000);
     r.seed = seed;
     r.game = newMatch(
       r.mode,
       seed,
       r.members.map((c) => c.info),
+      r.settings.bots ? r.settings.capacity : r.members.length,
+      r.settings,
     );
     r.members.forEach((c, i) => {
       c.input = {};
@@ -214,7 +230,7 @@ export function createGameServer() {
           msg.type === "join"
             ? rooms.get(msg.code)
             : msg.type === "create"
-              ? addRoom(mode, false)
+              ? addRoom(mode, false, msg.settings)
               : [...rooms.values()].find(
                   (room) =>
                     room.quick &&
@@ -224,11 +240,13 @@ export function createGameServer() {
                 ) || addRoom(mode, true);
         if (!r) return fail("Room not found. Check the code.");
         if (r.game) return fail("Round in progress. Join after the finish.");
-        if (r.members.length >= COUNT) return fail("Room is full.");
+        if (r.members.length >= r.settings.capacity)
+          return fail("Room is full.");
         const info = {
           name: clean(typeof msg.name === "string" ? msg.name : ""),
           skin: idx(msg.skin, 6),
           trail: idx(msg.trail, 5),
+          hat: idx(msg.hat, 4),
         };
         ws.member = { ws, room: r, info, token: randomUUID(), input: {} };
         r.members.push(ws.member);
@@ -247,6 +265,7 @@ export function createGameServer() {
           z: axis(msg.z),
           jump: c.input.jump || msg.jump === true,
           dash: c.input.dash || msg.dash === true,
+          punch: c.input.punch || msg.punch === true,
         };
         c.lastInput = now;
       }
@@ -271,7 +290,8 @@ export function createGameServer() {
           r.game,
           r.members.map((c) => (Date.now() - c.lastInput > 350 ? {} : c.input)),
         );
-        for (let c of r.members) c.input.jump = c.input.dash = false;
+        for (let c of r.members)
+          c.input.jump = c.input.dash = c.input.punch = false;
         if (r.game.state.over) finish(r);
         else if (tick % 3 === 0)
           broadcast(r, { type: "snapshot", state: r.game.state });
@@ -291,6 +311,7 @@ export function createGameServer() {
     clearInterval(loop);
     clearInterval(ping);
     wss.close();
+    db.close();
   });
   return http;
 }
@@ -299,7 +320,37 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const port = Number(process.env.PORT) || 3000;
-  createGameServer().listen(port, "0.0.0.0", () =>
-    console.log("Chaos Party listening on http://localhost:" + port),
+  createGameServer({ path: process.env.CHAOS_DB || "data/game.sqlite" }).listen(
+    port,
+    "0.0.0.0",
+    () => console.log("Chaos Party listening on http://localhost:" + port),
   );
+}
+
+export async function serveAPI(req, res, db) {
+  try {
+    let body = "";
+    for await (const chunk of req) {
+      body += chunk;
+      if (body.length > 8192) {
+        res.writeHead(413);
+        res.end();
+        return;
+      }
+    }
+    const url = new URL(req.url, "http://localhost");
+    const out = await api(
+      new Request(url, {
+        headers: req.headers,
+        method: req.method,
+        body: body || undefined,
+      }),
+      { ...process.env, DB: db, local: true },
+    );
+    res.writeHead(out.status, Object.fromEntries(out.headers));
+    res.end(Buffer.from(await out.arrayBuffer()));
+  } catch {
+    res.writeHead(400);
+    res.end();
+  }
 }

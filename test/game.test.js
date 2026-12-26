@@ -1,3 +1,4 @@
+import { collide } from "../src/world.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -139,6 +140,90 @@ test("race star absorbs one collision and then expires", () => {
   tick(g, 1);
   assert.equal(p.stun, 0);
   assert.equal(p.shield, false);
+  assert.ok(Math.hypot(p.x, p.z) >= 1.48);
   tick(g, 70);
+  assert.equal(p.safe, 0);
+  p.x = 0;
+  p.z = -1.45;
+  tick(g, 1);
   assert.ok(p.stun > 0);
+});
+
+test("swept spike contact blocks dashes during recovery but permits a high jump", () => {
+  const g = local(1),
+    p = g.state.players[0];
+  g.map.spikes = [{ x: 0, z: 0, w: 5, phase: Math.PI / 2, speed: 0 }];
+  g.map.balls = [];
+  g.map.poles = [];
+  for (const safe of [0, 1]) {
+    Object.assign(p, { x: 0, y: 0, z: 2.2, vz: 22, safe, stun: 0 });
+    collide(g.map, p, 1, 0, -2.2, 0);
+    assert.ok(p.z <= -0.85);
+    assert.equal(!!p.stun, !safe);
+  }
+  p.y = 1.5;
+  p.z = 2;
+  collide(g.map, p, 1, 0, -2, 1.5);
+  assert.ok(p.z > 1.99);
+});
+test("bar, central post and rolling bumper stay solid above the former 1.1 cut-off", () => {
+  const g = local(),
+    p = g.state.players[0];
+  g.map.poles = [{ x: 0, z: 0, s: 0, r: 5 }];
+  g.map.balls = [];
+  Object.assign(p, { x: 2, z: 0.4, y: 0, safe: 1 });
+  collide(g.map, p, 0);
+  assert.ok(p.z >= 0.82);
+  Object.assign(p, { x: 0.25, z: 0, y: 1.24 });
+  collide(g.map, p, 0);
+  assert.ok(p.x >= 1.1);
+  g.map.poles = [];
+  g.map.balls = [{ x: 0, z: 0, speed: 0, travel: 0 }];
+  p.x = 0.2;
+  collide(g.map, p, 0);
+  assert.ok(p.x >= 1.28);
+});
+test("punch credits a ring-out, consumes a life and respects disabled chaos", () => {
+  const g = newMatch(5, 8, [{}, {}], 2, { lives: 2, chaos: false });
+  let [a, b] = g.state.players;
+  g.state.t = 7.1;
+  Object.assign(a, { x: 7, z: 0 });
+  Object.assign(b, { x: 9.5, z: 0 });
+  tick(g, 1, { punch: true });
+  tick(g, 55);
+  assert.equal(b.lives, 1);
+  assert.equal(a.kos, 1);
+  assert.equal(g.state.chaos, -1);
+  assert.ok(a.punch > 0);
+  assert.equal(g.state.over, false);
+});
+test("crown control awards only grounded time in the active zone", () => {
+  const g = newMatch(6, 10, [{}, {}], 2);
+  g.state.t = 1;
+  Object.assign(g.state.players[0], { x: 0, z: 0 });
+  tick(g, 63);
+  assert.equal(g.state.players[0].score, 1);
+  assert.equal(g.state.players[1].score, 0);
+});
+test("long custom rounds retain a playable shrinking arena", () => {
+  const game = newMatch(4, 641, [{ name: "A" }, { name: "B" }], 2, {
+    time: 120,
+    difficulty: 2,
+  });
+  game.state.t = 118;
+  tick(game, 1);
+  assert.ok(game.state.radius > 4 && game.state.radius < 5);
+});
+test("different difficulty changes course geometry, hazards and tile lifetimes", () => {
+  const easy = mapFor(0, 77, { difficulty: 0 }),
+    hard = mapFor(0, 77, { difficulty: 2 });
+  assert.ok(hard.floors[1].w < easy.floors[1].w);
+  assert.ok(Math.abs(hard.poles[0].s) > Math.abs(easy.poles[0].s));
+  const tileTime = (difficulty) => {
+    const g = newMatch(2, 50, [{}, {}], 2, { difficulty });
+    g.state.t = 3;
+    tick(g, 1);
+    return Object.values(g.state.tiles)[0];
+  };
+  assert.ok(tileTime(2) < tileTime(0));
 });

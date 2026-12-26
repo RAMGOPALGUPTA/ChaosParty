@@ -250,7 +250,7 @@ function ear(g, a, b, side, kind, low) {
     bake(e);
   }
 }
-export function chibi(root, index, low = false) {
+export function chibi(root, index, low = false, hat = 0) {
   const [a, b, accent, kind] = skins[index],
     g = group(root),
     torso = group(g),
@@ -333,6 +333,39 @@ export function chibi(root, index, low = false) {
     0.946,
   );
   smile.rotation.z = 3.481;
+  if (hat === 1) {
+    cyl(head, "#ffb500", 0, 0.818, 0.143, 0.413, 0.195, 24, 0.37);
+    hoop(head, "#fff274", 0, 0.761, 0.143, 0.39, 0.038);
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3,
+        x = 0.32 * Math.sin(a),
+        z = 0.143 + 0.32 * Math.cos(a);
+      cyl(head, "#ffca00", x, 0.968, z, 0.035, 0.238, 6, 0.15);
+      oo(head, "#ff4a73", x, 1.103, z, 0.061);
+    }
+    oo(head, "#1cd8f3", 0, 0.84, 0.547, 0.09, 0.079, 0.036);
+  } else if (hat === 2) {
+    hoop(head, "#ffcc00", 0, 1.35, 0, 0.75, 0.066);
+    hoop(head, "#fffe92", 0, 1.355, 0, 0.787, 0.034);
+    medal(head, "#fff05c", 0.65, 1.35, 0.34, 0.132);
+  } else if (hat === 3) {
+    for (let side of [-1, 1]) {
+      const fin = group(head, side * 0.96, 0, 0);
+      fin.rotation.z = -side * 0.5;
+      for (let j = 0; j < 3; j++)
+        oo(
+          fin,
+          j === 1 ? "#ffe841" : "#fa2669",
+          side * 0.15,
+          0.38 - j * 0.19,
+          -0.18,
+          0.115,
+          0.33 - j * 0.043,
+          0.145,
+        );
+      bake(fin);
+    }
+  }
   bake(head);
   bake(torso);
   bake(tails);

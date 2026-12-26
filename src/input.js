@@ -11,6 +11,7 @@ export function controls(isRunning, pause) {
   window.addEventListener("keydown", (e) => {
     if (!isRunning()) return;
     if (e.code === "Escape" || e.code === "KeyP") {
+      e.preventDefault();
       if (!e.repeat) pause();
       return;
     }
@@ -37,11 +38,18 @@ export function controls(isRunning, pause) {
     }
   });
 }
-export function setupTouch(show) {
+export function setupTouch(show, fight = false) {
   touch.hidden = !show;
   if (!show) return;
   touch.innerHTML =
     '<div id="joy"><span></span></div><button id="dash">Dash</button><button id="jump">Jump</button>';
+  if (fight) {
+    const punch = document.createElement("button");
+    punch.id = "punch";
+    punch.textContent = "Punch";
+    punch.onpointerdown = () => edge.add("KeyF");
+    touch.append(punch);
+  }
   const joy = touch.firstElementChild;
   let owner = null;
   function move(e) {
@@ -78,18 +86,21 @@ export function sample(two) {
     z: keys("KeyW") - keys("KeyS") + stick.z,
     jump: tap("Space"),
     dash: tap("ShiftLeft", "KeyE"),
+    punch: tap("KeyF"),
   };
   const b = {
     x: keys("ArrowRight") - keys("ArrowLeft"),
     z: keys("ArrowUp") - keys("ArrowDown"),
     jump: tap("Enter", "NumpadEnter"),
     dash: tap("ShiftRight", "Slash"),
+    punch: tap("Period"),
   };
   if (!two) {
     a.x += b.x;
     a.z += b.z;
     a.jump ||= b.jump;
     a.dash ||= b.dash;
+    a.punch ||= b.punch;
   }
   const inputs = two ? [a, b] : [a];
   let gamepads;
@@ -108,7 +119,9 @@ export function sample(two) {
       d = gp.buttons[1]?.pressed;
     v.jump ||= j && !pads[i].j;
     v.dash ||= d && !pads[i].d;
-    pads[i] = { j, d };
+    const f = gp.buttons[2]?.pressed;
+    v.punch ||= f && !pads[i].f;
+    pads[i] = { j, d, f };
   });
   edge.clear();
   return inputs;

@@ -16,10 +16,37 @@ import {
   lighting,
   mat,
 } from "./art.js";
-import { angleOf, ballX, random, under, clamp } from "./world.js";
+import {
+  angleOf,
+  ballX,
+  spikeHeight,
+  floorX,
+  zoneAt,
+  random,
+  under,
+  clamp,
+} from "./world.js";
 
-const colors = ["#43b5ff", "#ff683a", "#9d68ff", "#2fcde4", "#00cba8"];
-const inks = ["#3233b3", "#85184d", "#4d1aa1", "#5633bb", "#1747ae"];
+const colors = [
+  "#43b5ff",
+  "#ff683a",
+  "#9d68ff",
+  "#2fcde4",
+  "#00cba8",
+  "#f48a45",
+  "#624de6",
+  "#bdf8ff",
+];
+const inks = [
+  "#3233b3",
+  "#85184d",
+  "#4d1aa1",
+  "#5633bb",
+  "#1747ae",
+  "#732e3e",
+  "#332488",
+  "#2671c0",
+];
 const yellow = "#ffbd00",
   pink = "#ff1877",
   white = "#fffefa";
@@ -49,11 +76,11 @@ function clear() {
   arena = null;
   camera.clearViewOffset();
 }
-export function lobby(skin) {
+export function lobby(skin, hat = 0) {
   clear();
   scene.fog = null;
   plinth(world);
-  hero = chibi(world, skin);
+  hero = chibi(world, skin, false, hat);
   orbit = -0.26;
 }
 canvas.onpointerdown = (e) => {
@@ -120,6 +147,124 @@ function platform(parent, f, i, map) {
     );
     box(g, base, 0, -0.6, 0, w - 0.09, 0.65, d - 0.09, 0.17, 1);
     g.userData.top = top;
+    return g;
+  }
+
+  if (map.id === 5) {
+    const count = Math.ceil(d / 0.8);
+    box(g, base, 0, -0.67, 0, w - 0.14, 0.8, d - 0.18, 0.19);
+    for (let j = 0; j < count; j++)
+      box(
+        g,
+        j % 2 ? "#e8814a" : "#ffae5a",
+        0,
+        -0.16,
+        ((j + 0.5 - count / 2) * d) / count,
+        w,
+        0.32,
+        d / count - 0.038,
+        0.06,
+        1,
+      );
+    for (let side of [-1, 1]) {
+      for (let end of [-1, 1]) {
+        const x = side * (w / 2 - 0.35),
+          z = end * (d / 2 - 0.35);
+        cyl(g, "#633a51", x, -0.75, z, 0.33, 1.6, 10);
+        cyl(g, "#ffe597", x, 0.076, z, 0.25, 0.036, 10);
+        hoop(g, "#ffe597", x, -0.34, z, 0.35, 0.065);
+      }
+      for (let j = -3; j <= 3; j++)
+        if (!i)
+          box(
+            g,
+            "#fff6bc",
+            j * 0.85,
+            0.005,
+            side * 6.72,
+            0.58,
+            0.025,
+            0.25,
+          ).rotation.y = 0.38;
+    }
+    if (!i) {
+      hoop(g, white, 0, 0.015, 0, 4.86, 0.056);
+      hoop(g, white, 0, 0.015, 0, 2, 0.06);
+      const star = medal(g, "#fff9c9", 0, 0.027, 0, 1.44);
+      star.rotation.x = -Math.PI / 2;
+      star.scale.z = 0.012;
+    }
+    bake(g);
+    return g;
+  }
+  if (map.id === 6) {
+    box(g, "#12123d", 0, -0.65, 0, w, 1.25, d, 0.48);
+    box(g, i ? "#7760e9" : "#423dbb", 0, -0.16, 0, w, 0.32, d, 0.14);
+    for (let side of [-1, 1]) {
+      box(g, "#50ffea", 0, 0.012, (d / 2 - 0.26) * side, w - 0.65, 0.025, 0.09);
+      box(g, "#50ffea", (w / 2 - 0.26) * side, 0.012, 0, 0.09, 0.025, d - 0.65);
+      box(g, "#ff5bcb", 0, -0.56, (side * d) / 2, w - 0.95, 0.099, 0.08);
+    }
+    hoop(g, "#a597ff", 0, 0.013, 0, 2.62, 0.04);
+    bake(g);
+    return g;
+  }
+  if (kind === "ice") {
+    box(g, "#2389cb", 0, -0.93, 0, w - 0.32, 1.54, d - 0.32, 0.6);
+    box(g, "#60ebff", 0, -0.42, 0, w, 0.7, d, 0.31);
+    box(g, "#c5faff", 0, -0.135, 0, w, 0.27, d, 0.117);
+    for (let j = 0; j < 6; j++) {
+      const x = ((j - 2.5) * w) / 6;
+      cyl(
+        g,
+        "#a8f7ff",
+        x,
+        -1.09,
+        d / 2 - 0.2,
+        0.48,
+        1.48 + (j % 3) * 0.47,
+        5,
+        0.015,
+      );
+      box(
+        g,
+        white,
+        x,
+        0.01,
+        (j % 2 ? 1 : -1) * 2.58,
+        0.095,
+        0.018,
+        2,
+      ).rotation.y = -0.5;
+    }
+    for (let side of [-1, 1])
+      box(g, "#008fc6", side * 0.7, 0.015, 0, 1.75, 0.027, 0.3).rotation.y =
+        -side * 0.5;
+    bake(g);
+    return g;
+  }
+  if (kind === "forge") {
+    box(g, "#2c183e", 0, -0.89, 0, w, 1.74, d, 0.37);
+    box(g, "#4a3a60", 0, -0.12, 0, w, 0.24, d, 0.098);
+    for (let side of [-1, 1]) {
+      box(g, "#ff4000", side * (w / 2 - 0.21), 0.001, 0, 0.31, 0.026, d - 0.35);
+      for (let j = 0; j < 10; j++) {
+        box(
+          g,
+          j % 2 ? "#ffb20c" : "#211738",
+          side * (w / 2 - 0.7),
+          0.015,
+          ((j - 4.5) * (d - 1)) / 10,
+          0.54,
+          0.031,
+          (d - 1) / 10 - 0.036,
+        ).rotation.y = 0.18;
+      }
+      box(g, "#ff5c05", 0, -0.54, (side * d) / 2, w - 0.73, 0.23, 0.06);
+    }
+    for (let k = -1; k <= 1; k++)
+      box(g, "#665979", 0, 0.01, k * d * 0.25, w - 2, 0.023, 0.075);
+    bake(g);
     return g;
   }
   box(g, base, 0, -0.98, 0, w - 0.28, 1.7, d - 0.28, 0.53);
@@ -240,7 +385,181 @@ function pad(parent, p) {
       ).rotation.y = -s * 0.416;
   bake(g);
 }
+function setting(parent, map) {
+  const g = group(parent),
+    rand = random(420);
+  if (map.id === 2) {
+    // Floating crystal clusters beyond the breakaway grid.
+    for (let i = 0; i < 19; i++) {
+      const a = i * 2.4,
+        r = 20 + rand() * 8,
+        x = Math.cos(a) * r,
+        z = Math.sin(a) * r,
+        y = rand() * 8 - 9;
+      cyl(g, "#542198", x, y, z, 2.24, 5.6, 6, 0.15);
+      cyl(g, "#e26ef5", x, y + 2.82, z, 2.32, 0.31, 6, 2.19);
+      for (let j = -1; j <= 1; j++) {
+        const h = j ? 2.45 : 4.3;
+        cyl(
+          g,
+          j ? "#3dbaff" : "#53ffe7",
+          x + j,
+          y + 2.89 + 0.38 * h,
+          z,
+          0.57,
+          h,
+          5,
+          0.37,
+        );
+        cyl(
+          g,
+          j ? "#9fe1ff" : "#d5ffff",
+          x + j,
+          y + 2.89 + 0.88 * h + 0.51,
+          z,
+          0.013,
+          1.02,
+          5,
+          0.57,
+        );
+      }
+    }
+  } else if (map.id === 3) {
+    // A ring of candy-coloured striped festival tents.
+    for (let i = 0; i < 18; i++) {
+      const a = (i * Math.PI) / 9,
+        x = Math.cos(a) * 23,
+        z = Math.sin(a) * 23,
+        y = rand() * 4 - 3;
+      const tint = [pink, "#8c43ff", "#ff9a00"][i % 3];
+      cyl(g, "#ffcf6f", x, y - 4, z, 2.5, 8, 12);
+      cyl(g, tint, x, y, z, 2.9, 0.66, 12);
+      cyl(g, white, x, y + 1, z, 1.89, 1.38, 12, 2.9);
+      cyl(g, tint, x, y + 2.8, z, 0.045, 2.25, 12, 1.89);
+      orb(g, yellow, x, y + 4.06, z, 0.36, 0.36, 0.36, true);
+    }
+  } else if (map.id === 4) {
+    // Surround the spinning disc with a sunken turbine track.
+    for (let i = 0; i < 36; i++) {
+      const a = (i * Math.PI) / 18,
+        x = 17 * Math.cos(a),
+        z = 17 * Math.sin(a),
+        y = -6 + Math.sin(4 * a);
+      cyl(g, "#134888", x, y - 3, z, 1.19, 8, 8);
+      cyl(g, i % 2 ? "#21f8d0" : yellow, x, y + 1, z, 1.25, 0.52, 8);
+      cyl(g, "#193965", x, y + 1.42, z, 0.72, 0.37, 8);
+    }
+    for (let r of [14.5, 19.3]) hoop(g, "#1be6eb", 0, -5, 0, r, 0.17);
+  } else if (map.id === 1 || map.id === 7) {
+    for (let i = 0; i < 36; i++) {
+      const x = (i % 2 ? -1 : 1) * (18 + rand() * 16),
+        z = 18 - i * 5.8,
+        h = 4 + Math.round(rand() * 10);
+      if (map.id === 1) {
+        cyl(g, "#3b214b", x, h / 2 - 6, z, 2.4, h, 8, 5);
+        cyl(g, "#ff9412", x, h - 6, z, 2.5, 0.48, 8, 2.5);
+        cyl(g, "#ff4a04", x, h - 5.72, z, 1.85, 0.25, 8);
+        for (let j = 1; j < 4; j++)
+          orb(
+            g,
+            "#ffc330",
+            x + rand(),
+            h - 6 + j * 1.35,
+            z,
+            0.19,
+            0.31,
+            0.19,
+            true,
+          );
+      } else {
+        cyl(g, "#56a4ee", x, h / 2 - 6, z, 0.08, h * 1.7, 6, 5);
+        cyl(g, "#e4ffff", x, h * 1.075 - 6, z, 0.09, h * 0.55, 6, 1.68);
+      }
+    }
+    for (let z = 24; z > -map.goal - 33; z -= 9)
+      box(
+        g,
+        map.id === 1 ? "#fb4b17" : "#61d8fa",
+        0,
+        -5.68,
+        z,
+        140,
+        0.15,
+        9.02,
+      );
+  } else if (map.id === 5) {
+    for (let z = -60; z <= 60; z += 10)
+      box(g, "#00acce", 0, -3.5, z, 130, 0.2, 10.01);
+    for (let i = 0; i < 62; i++)
+      box(
+        g,
+        i % 2 ? "#5ae5f3" : "#138ab9",
+        rand() * 60 - 30,
+        -3.38,
+        rand() * 52 - 26,
+        2,
+        0.036,
+        0.14,
+      );
+    for (let side of [-1, 1]) {
+      const boat = group(g, side * 14, -2.52, -12);
+      box(boat, "#b53b44", 0, 0, 0, 5, 1.55, 2, 0.64);
+      box(boat, white, 0, 0.48, 0, 5.05, 0.33, 2.03, 0.14);
+      cyl(boat, "#664343", 0, 3, 0, 0.088, 5, 10);
+      shape(
+        boat,
+        white,
+        0,
+        1,
+        0,
+        [
+          [0.1, 0.1],
+          [0.1, 4.6],
+          [2.36, 0.1],
+        ],
+        0.07,
+      );
+      shape(
+        boat,
+        "#ff4765",
+        0,
+        1,
+        0,
+        [
+          [-0.1, 0.1],
+          [-0.1, 3.76],
+          [-1.98, 0.1],
+        ],
+        0.07,
+      );
+      bake(boat);
+    }
+  } else if (map.id === 6) {
+    for (let i = 0; i < 42; i++) {
+      const a = i * 0.15,
+        r = 20 + rand() * 9,
+        x = Math.cos(a) * r,
+        z = Math.sin(a) * r,
+        y = rand() * 11 - 7;
+      box(g, "#22205c", x, y - 6, z, 2, 12, 2);
+      for (let j = 0; j < 5; j++)
+        box(
+          g,
+          j % 2 ? "#38fad6" : "#ef49b3",
+          x,
+          y - j * 1.6,
+          z,
+          2.04,
+          0.16,
+          2.04,
+        );
+    }
+  } else return false;
+  bake(g);
+  return true;
+}
 function scenery(parent, map) {
+  if (setting(parent, map)) return;
   const rand = random(317);
   const g = group(parent);
   for (let i = 0; i < 20; i++) {
@@ -275,8 +594,8 @@ function scenery(parent, map) {
 export function course(map) {
   clear();
   scene.fog = new T.FogExp2(
-    map.id === 1 ? "#ff865e" : "#abecff",
-    map.race ? 0.021 : 0.014,
+    map.id === 1 ? "#ff865e" : map.id === 6 ? "#12093c" : "#abecff",
+    map.id === 6 ? 0.009 : map.race ? 0.011 : 0.008,
   );
   const tiles = map.floors.map((f, i) => platform(world, f, i, map));
   const poles = map.poles.map((h) => pinwheel(world, h));
@@ -323,6 +642,36 @@ export function course(map) {
     0.016,
   );
   bake(marker);
+  const spikes = map.spikes.map((h) => {
+    const rack = group(world, h.x, 0, -h.z);
+    box(world, "#ff501a", h.x, 0.025, -h.z, h.w, 0.055, 0.72, 0.022);
+    const n = Math.ceil(h.w / 0.65);
+    for (let j = 0; j < n; j++) {
+      const x = ((j + 0.5 - n / 2) * h.w) / n;
+      cyl(rack, "#ff3040", x, 0.53, 0, 0.063, 1.06, 8, 0.319);
+      cyl(rack, "#fff3c1", x, 1.13, 0, 0.008, 0.41, 8, 0.117);
+    }
+    bake(rack);
+    return rack;
+  });
+  const zone = group(world);
+  if (map.id === 6) {
+    hoop(zone, "#ffcf00", 0, 0.064, 0, 2.65, 0.092);
+    hoop(zone, "#fffca1", 0, 0.044, 0, 2.38, 0.037);
+    for (let i = 0; i < 12; i++)
+      orb(
+        zone,
+        "#fff18a",
+        Math.cos((i * Math.PI) / 6) * 2.65,
+        0.25,
+        Math.sin((i * Math.PI) / 6) * 2.65,
+        0.12,
+        0.22,
+        0.12,
+        true,
+      );
+    bake(zone);
+  }
   const players = [],
     particles = [],
     cameras = [];
@@ -338,6 +687,8 @@ export function course(map) {
     balls,
     stars,
     marker,
+    spikes,
+    zone,
     players,
     particles,
     cameras,
@@ -362,6 +713,27 @@ function update(s, dt) {
       renderer.maxPixels = 310000;
   }
   const t = Math.max(0, s.t);
+  arena.spikes.forEach((o, i) => {
+    const height = spikeHeight(map.spikes[i], t);
+    o.visible = height > 0.005;
+    o.scale.y = Math.max(0.001, height / 1.34);
+  });
+  if (map.id === 7)
+    tiles.forEach((o, i) => (o.position.x = floorX(map.floors[i], t)));
+  if (map.id === 6) {
+    const [x, z] = zoneAt(t);
+    arena.zone.position.set(x, 0.018, -z);
+    arena.zone.rotation.y = t;
+  }
+  if (!context && map.race) {
+    const front = Math.max(
+      ...s.players.filter((p) => !p.bot).map((p) => p.z),
+      0,
+    );
+    tiles.forEach((obj, i) => {
+      obj.visible = map.floors[i].z < front + 94;
+    });
+  }
   if (map.id === 4) tiles[0].scale.set(s.radius / 12.5, 1, s.radius / 12.5);
   if (map.id === 2)
     for (let [i, end] of Object.entries(s.tiles)) {
@@ -385,8 +757,9 @@ function update(s, dt) {
   });
   for (let p of s.players) {
     const m = (players[p.id] ??= {
-      ...chibi(world, p.skin, true),
+      ...chibi(world, p.skin, true, p.hat),
       shade: shadow(world, 0, 0.087, 0, 0.87, 0.88),
+      pulse: hoop(world, "#fffc4f", 0, 0, 0, 1, 0.056),
       shield: hoop(world, "#ffdf00", 0, 0, 0, 0.839, 0.043),
     });
     m.g.visible = !p.out;
@@ -394,16 +767,19 @@ function update(s, dt) {
     m.shield.position.set(p.x, p.y + 0.93 + 0.29 * Math.sin(t * 5), -p.z);
     m.shield.rotation.z = 0.25 * Math.sin(t * 4);
     const k = Math.min(1, dt * 21);
-    if (!m.started || Math.abs(m.g.position.z + p.z) > 5)
-      m.g.position.set(p.x, p.y, -p.z);
-    else m.g.position.lerp(new T.Vector3(p.x, p.y, -p.z), k);
-    m.started = true;
+    // Never blend only the actor across a solid obstacle. All meshes share the same time.
+    m.g.position.set(p.x, p.y, -p.z);
+    m.pulse.visible = p.pulse > 0 && m.g.visible;
+    if (m.pulse.visible) {
+      m.pulse.position.set(p.x, p.y + 0.59, -p.z);
+      m.pulse.scale.setScalar(0.56 + (1 - p.pulse / 0.26) * 2.61);
+    }
     m.g.scale.setScalar(0.592);
     m.shade.position.set(m.g.position.x, 0.089, m.g.position.z);
     m.shade.visible = m.g.visible && p.y >= 0 && under(map, s, p.x, p.z) >= 0;
     let delta = Math.PI - p.dir - m.g.rotation.y;
     m.g.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * k;
-    m.g.rotation.z = p.stun ? Math.sin(p.stun * 17) * 1.5 : 0;
+    m.g.rotation.z = p.stun ? Math.sin(p.stun * 17) * 0.43 : 0;
     m.pose(
       t + p.id,
       Math.min(1, Math.hypot(p.vx, p.vz) / 7),
@@ -499,9 +875,13 @@ export function draw(time, dt, state, ids) {
       );
       camera.lookAt(cam.x, 0.74 + cam.y * 0.44, cam.z - 3.65);
     } else {
-      const dist = W / H < 0.9 ? 20 : 15.6;
-      camera.position.set(cam.x * 0.78, dist, cam.z * 0.78 + dist * 0.68);
-      camera.lookAt(cam.x * 0.78, 0, cam.z * 0.78);
+      const dist =
+        (W / H < 0.9 ? 20 : 15.6) *
+        (arena.map.id === 6 ? 1.42 : arena.map.id === 5 ? 1.24 : 1);
+      const follow =
+        arena.map.id === 6 ? 0.31 : arena.map.id === 5 ? 0.43 : 0.78;
+      camera.position.set(cam.x * follow, dist, cam.z * follow + dist * 0.68);
+      camera.lookAt(cam.x * follow, 0, cam.z * follow);
     }
     camera.updateProjectionMatrix();
     const left = vertical ? W * i : 0,

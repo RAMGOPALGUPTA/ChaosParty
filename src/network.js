@@ -1,3 +1,7 @@
+import { remote } from "./remote.js";
+import { modes, rules } from "./world.js";
+let web,
+  hosted = false;
 import { user, clean } from "./profile.js";
 let socket,
   session,
@@ -29,18 +33,25 @@ export function setHost(address) {
   } catch {}
 }
 export const serverInfo = async () => {
-  if (endpoint) return { version: 1 };
+  if (endpoint) {
+    hosted = false;
+    return { version: 1 };
+  }
   try {
-    const r = await fetch("/api/chaos", { signal: AbortSignal.timeout(2000) });
+    const r = await fetch("/api/chaos", { signal: AbortSignal.timeout(7000) });
     if (r.ok && r.headers.get("content-type")?.includes("application/json")) {
       const obj = await r.json();
+      if (obj.version === 1) hosted = obj.transport === "http";
       if (obj.version === 1)
         return {
           version: 1,
           board: Array.isArray(obj.board)
             ? obj.board
                 .filter(
-                  (h) => Number.isInteger(h.mode) && h.mode >= 0 && h.mode < 5,
+                  (h) =>
+                    Number.isInteger(h.mode) &&
+                    h.mode >= 0 &&
+                    h.mode < modes.length,
                 )
                 .slice(0, 20)
                 .map((h) => ({ ...h, name: clean(h.name) }))
@@ -51,18 +62,36 @@ export const serverInfo = async () => {
   return null;
 };
 export function send(data) {
+  if (web) return web.send(data);
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(data));
 }
 export function disconnect() {
   gen++;
   clearTimeout(wait);
   send({ type: "leave" });
+  web = null;
   socket?.close();
   socket = null;
   session = null;
 }
-export function connect(type, code, receive, running) {
+export function connect(type, code, receive, running, settings = {}) {
   disconnect();
+  if (hosted && !endpoint) {
+    web = remote(
+      {
+        type,
+        code,
+        mode: user.mode,
+        name: user.name,
+        skin: user.skin,
+        trail: user.trail,
+        hat: user.hat,
+        settings,
+      },
+      receive,
+    );
+    return;
+  }
   const current = gen;
   retries = 0;
   function open(resuming) {
@@ -83,6 +112,8 @@ export function connect(type, code, receive, running) {
               name: user.name,
               skin: user.skin,
               trail: user.trail,
+              hat: user.hat,
+              settings,
             },
       );
     };
@@ -96,15 +127,19 @@ export function connect(type, code, receive, running) {
           if (
             !Number.isInteger(msg.mode) ||
             msg.mode < 0 ||
-            msg.mode >= 5 ||
+            msg.mode >= modes.length ||
             !Number.isInteger(msg.you) ||
             msg.you < 0 ||
             msg.you > 7
           )
             throw Error();
         }
-        if (msg.type === "lobby" && !/^[A-Z2-9]{5}$/.test(msg.code))
+        if (
+          msg.type === "lobby" &&
+          (!msg.settings || !/^[A-Z2-9]{5}$/.test(msg.code))
+        )
           throw Error();
+        if (msg.type === "lobby") msg.settings = rules(msg.settings);
         const players = msg.people || msg.state?.players;
         if (players) {
           if (!Array.isArray(players) || players.length > 8) throw Error();
@@ -121,9 +156,20 @@ export function connect(type, code, receive, running) {
               throw Error();
             if (
               msg.state &&
-              ![p.id, p.x, p.y, p.z, p.finish, p.out, p.cool, p.score].every(
-                Number.isFinite,
-              )
+              ![
+                p.id,
+                p.x,
+                p.y,
+                p.z,
+                p.finish,
+                p.out,
+                p.cool,
+                p.score,
+                p.kos,
+                p.lives,
+                p.punch,
+                p.pulse,
+              ].every(Number.isFinite)
             )
               throw Error();
           }

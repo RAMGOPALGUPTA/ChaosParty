@@ -53,10 +53,12 @@ body:not(.playing) canvas:active {
   background-size: cover;
 }
 .playing.magma #sky {
-  filter: hue-rotate(153deg) saturate(1.35) blur(6px);
+  filter: none;
+  background: linear-gradient(#480e51, #fc6552 60%, #ffb531);
 }
 .playing.tiles #sky {
-  filter: hue-rotate(57deg) blur(5px);
+  filter: none;
+  background: linear-gradient(#5627bc, #bf98ff 60%, #fff);
 }
 #home,
 #hud,
@@ -1066,4 +1068,201 @@ input:focus {
 #code {
   text-transform: uppercase;
   letter-spacing: 0.27em;
+}
+.playing.spark #sky {
+  background: linear-gradient(#6ec5ff, #fff1ab 60%, #ffa7ad);
+}
+.playing.cycle #sky {
+  background: linear-gradient(#162a52, #246192 62%, #34dddf);
+}
+.playing.ice #sky {
+  background: linear-gradient(#2461c9, #c1faff 55%, #8fd8ff);
+}
+.playing.pier #sky {
+  background: linear-gradient(#2eacfa, #fff4ba 55%, #0dcfd4);
+}
+.playing.neon #sky {
+  background: linear-gradient(#170841, #5b2094 70%, #06c7ff);
+}
+.skybag {
+  color: #53dfff;
+}
+.levels,
+.options,
+.store-links {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.levels {
+  background: #eeeafb;
+  padding: 5px;
+  border-radius: 17px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.levels button {
+  border-radius: 12px;
+  padding: 0.52em 0.2em;
+  font-size: 1.06rem;
+}
+.levels .on {
+  background: #7545ea;
+  color: #fff;
+  box-shadow: inset 0 -4px #5026bc;
+}
+select {
+  appearance: auto;
+  color: var(--ink);
+  padding: 10px;
+  display: block;
+  width: 100%;
+  font:
+    1.12rem "Lilita One",
+    sans-serif;
+  background: white;
+  border: 2px solid #cec6f9;
+  border-radius: 12px;
+  margin-top: 4px;
+}
+.goods {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 2px solid #ebe7f9;
+  padding: 0 0 9px;
+}
+.goods i {
+  width: 2.45em;
+  height: 2.45em;
+  background: linear-gradient(155deg, #ffec75, #ff961f);
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  font-size: 21px;
+}
+.goods .item0 {
+  background: #d5dafa;
+}
+.goods .item2 {
+  background: linear-gradient(145deg, #00fff2, #0ba1ff);
+}
+.goods .item3 {
+  background: linear-gradient(145deg, #ffa196, #ff4195);
+}
+.goods > :last-child {
+  margin-left: auto;
+}
+.store-links .solid {
+  font-size: 1.14rem;
+  gap: 0.28em;
+  padding: 0.7em 0.2em 0.85em;
+}
+#checkout {
+  color: var(--ink);
+  text-decoration: none;
+}
+.spinner {
+  position: relative;
+  width: min(100%, 296px);
+  aspect-ratio: 1;
+  margin: 10px auto 6px;
+  --offset: min(24vw, 104px);
+}
+#disc {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 7px solid var(--ink);
+  background: conic-gradient(
+    from -22.5deg,
+    #3ef4e0 45deg,
+    #ffde39 45deg 90deg,
+    #ec82ff 90deg 135deg,
+    #ff927a 135deg 180deg,
+    #3ef4e0 180deg 225deg,
+    #ffde39 225deg 270deg,
+    #ec82ff 270deg 315deg,
+    #ff927a 315deg
+  );
+  box-shadow:
+    0 6px #b9abea,
+    inset 0 0 0 5px #fff9;
+  transition: transform 2.5s cubic-bezier(0.15, 0.67, 0.16, 1);
+}
+#disc b {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  font-size: 1.6rem;
+  font-weight: 400;
+  transform: translate(-50%, -50%) rotate(var(--a))
+    translateY(calc(-1 * var(--offset)));
+}
+.spinner::before,
+.spinner::after {
+  position: absolute;
+  content: "";
+  z-index: 1;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.spinner::before {
+  top: -10px;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-top: 32px solid var(--ink);
+}
+.spinner::after {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 14%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 5px solid var(--ink);
+  background: #fff;
+}
+#won {
+  text-align: center;
+}
+#touch #punch {
+  bottom: calc(11vmin + clamp(75px, 18vmin, 160px));
+  right: 10vmin;
+  --top: #ff9fb5;
+  --bottom: #ff5887;
+  --base: #c82762;
+}
+@media (max-aspect-ratio: 81/100), (max-width: 620px) {
+  nav {
+    gap: 3.4vw;
+  }
+  .manual span {
+    display: none;
+  }
+  .manual {
+    width: var(--tile);
+    padding: 0;
+  }
+  .goods .small {
+    font-size: 0.96rem;
+  }
+  .goods {
+    gap: 8px;
+  }
+  .goods i {
+    font-size: 17px;
+  }
+  .store-links .solid {
+    font-size: 1rem;
+  }
+  .stats small {
+    font-size: 0.78rem;
+  }
+  .choice {
+    gap: 9px;
+  }
+  .choice b {
+    width: 39px;
+    height: 39px;
+  }
 }

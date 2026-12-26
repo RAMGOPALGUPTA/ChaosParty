@@ -1,4 +1,5 @@
 import "./style.css";
+import { market } from "./market.js";
 import { lobby, course, draw, resolution } from "./view.js";
 import {
   newMatch,
@@ -37,6 +38,8 @@ import {
   hud,
   renderHome,
   modesPanel,
+  customPanel,
+  roomOptions,
   partyPanel,
   settings,
   locker,
@@ -51,6 +54,9 @@ import {
 
 let lastMenuFrame = -1000,
   match,
+  prediction,
+  lastInput = {},
+  predictTime = 0,
   ids,
   paused = false,
   online = false,
@@ -67,7 +73,12 @@ let lastMenuFrame = -1000,
 const seed = () => Math.floor(Math.random() * 1e6);
 const touchDevice = () =>
   matchMedia("(pointer:coarse)").matches || navigator.maxTouchPoints > 0;
-const local = () => ({ name: u.name, skin: u.skin, trail: u.trail });
+const local = () => ({
+  name: u.name,
+  skin: u.skin,
+  hat: u.hat,
+  trail: u.trail,
+});
 const refresh = () => serverInfo().then((v) => (info = v));
 const controlsHint = "WASD  Move　 Space  Jump　 Shift  Dash";
 const close = () => {
@@ -93,19 +104,22 @@ function toHome() {
   hud.hidden = true;
   setupTouch(false);
   renderHome();
-  lobby(u.skin);
+  lobby(u.skin, u.hat);
 }
 function launch(game, people) {
   match = game;
+  prediction = null;
+  lastInput = {};
   ids = people;
   split = ids.length === 2;
   current = match.map.id;
   home.hidden = true;
   document.body.className =
-    "playing " + (current === 1 ? "magma" : current === 2 ? "tiles" : "");
+    "playing " +
+    ["sky", "magma", "tiles", "spark", "cycle", "pier", "neon", "ice"][current];
   course(match.map);
   renderHud(split);
-  setupTouch(!split && touchDevice());
+  setupTouch(!split && touchDevice(), [5, 6].includes(current));
   close();
   old = {};
   lag = 0;
@@ -120,7 +134,10 @@ function start(id, two = false) {
       skin: (u.skin + 1) % roster.length,
       trail: 1,
     });
-  launch(newMatch(id, seed(), humans), two ? [0, 1] : [0]);
+  launch(
+    newMatch(id, seed(), humans, 8, { difficulty: u.difficulty }),
+    two ? [0, 1] : [0],
+  );
 }
 function pause() {
   if (!running() || dialog.open) return;
@@ -136,7 +153,7 @@ function pause() {
       (online
         ? "The online round continues while this menu is open."
         : split
-          ? "P1 · WASD, Space, Left Shift. P2 · Arrows, Enter, Right Shift."
+          ? "P1 · WASD, Space, Left Shift, F. P2 · Arrows, Enter, Right Shift, period."
           : controlsHint) +
       "</p>" +
       btn("resume", "Resume", "solid gold") +
@@ -151,9 +168,11 @@ function showRoom() {
     leave();
     return;
   }
-  roomPanel(room);
+  send({ type: "return" });
+  if (room.people) roomPanel(room);
+  else panel("Party room", "<p>Returning to your room…</p>", "leave");
 }
-function join(type, code) {
+function join(type, code, opts = {}) {
   online = true;
   panel(
     "Connecting",
@@ -161,7 +180,7 @@ function join(type, code) {
     "leave",
   );
   try {
-    connect(type, code, receive, running);
+    connect(type, code, receive, running, opts);
   } catch {
     leave();
     toast("Could not reach the server.");
@@ -174,16 +193,32 @@ function receive(msg) {
       queueEnd = performance.now() + msg.wait;
       if (!match) roomPanel(room);
       break;
+    case "notice":
+      toast(msg.message);
+      break;
     case "start":
+      if (!room) room = msg;
       if (running()) {
         match.state = msg.state;
+        prediction = null;
         toast("Reconnected");
         return;
       }
-      launch({ map: mapFor(msg.mode, msg.seed), state: msg.state }, [msg.you]);
+      launch(
+        {
+          map: mapFor(msg.mode, msg.seed, msg.state.settings),
+          state: msg.state,
+        },
+        [msg.you],
+      );
       break;
     case "snapshot":
-      if (running()) match.state = msg.state;
+      if (running()) {
+        match.state = msg.state;
+        prediction = { state: structuredClone(msg.state), map: match.map };
+        predictTime = 0;
+        lag = 0;
+      }
       break;
     case "end":
       if (running()) {
@@ -257,9 +292,13 @@ function endRound() {
         ? p.finish
           ? p.finish.toFixed(2) + "s"
           : "DNF"
-        : map.id === 3
-          ? p.score + " ★"
-          : (p.out || s.t).toFixed(1) + "s";
+        : map.id === 5
+          ? p.kos + " KO · " + p.lives + " ♥"
+          : map.id === 6
+            ? p.score + " pts"
+            : map.id === 3
+              ? p.score + " ★"
+              : (p.out || s.t).toFixed(1) + "s";
   const rows = list
     .map(
       (p, i) =>
@@ -296,7 +335,11 @@ function cupStart() {
   cup = {
     round: 0,
     points: Array(8).fill(0),
-    sequence: [Math.random() > 0.5 ? 1 : 0, 3, Math.random() > 0.5 ? 4 : 2],
+    sequence: [
+      [0, 1, 7][seed() % 3],
+      [3, 6][seed() % 2],
+      [2, 4, 5][seed() % 3],
+    ],
   };
   start(cup.sequence[0]);
 }
@@ -321,19 +364,28 @@ function updateHud() {
       ? "Out"
       : q.finish
         ? "Finished"
-        : current === 3
-          ? q.score + " ★"
-          : map.race
-            ? ordinal(order.indexOf(q) + 1)
-            : s.players.filter((x) => !x.out).length + " left";
+        : current === 5
+          ? q.lives + " ♥ · " + q.kos + " KO"
+          : current === 6
+            ? q.score + " pts"
+            : current === 3
+              ? q.score + " ★"
+              : map.race
+                ? ordinal(order.indexOf(q) + 1)
+                : s.players.filter((x) => !x.out).length + " left";
   textOf("#place", split ? "P1 · " + status(p) : status(p));
   textOf(
     "#stat",
     map.race
       ? Math.min(100, Math.floor((p.best / map.goal) * 100)) + "%"
-      : m.name,
+      : current === 6
+        ? "Zone moves in " + Math.ceil(5 - (Math.max(0, t) % 5)) + "s"
+        : m.name,
   );
   const dash = (q) =>
+    ([5, 6].includes(current)
+      ? (q.punch ? "Punch " + q.punch.toFixed(1) + "s" : "Punch ready") + " · "
+      : "") +
     (q.shield ? "Shield · " : "") +
     (q.cool ? "Dash " + q.cool.toFixed(1) + "s" : "Dash ready");
   textOf(".cool", split ? "" : dash(p));
@@ -344,7 +396,7 @@ function updateHud() {
       : p.out || p.finish
         ? "Spectating remaining players"
         : !touchDevice() && t < 8
-          ? controlsHint
+          ? controlsHint + ([5, 6].includes(current) ? "　 F  Punch" : "")
           : "",
   );
   if (split)
@@ -352,6 +404,11 @@ function updateHud() {
       ".second",
       "P2 · " + status(s.players[1]) + " · " + dash(s.players[1]),
     );
+  const punchButton = $("#punch");
+  if (punchButton) {
+    punchButton.disabled = !!p.punch;
+    punchButton.textContent = p.punch ? p.punch.toFixed(1) : "Punch";
+  }
   const dashButton = $("#dash");
   if (dashButton) {
     dashButton.disabled = !!p.cool;
@@ -374,7 +431,7 @@ function updateHud() {
     ".effect",
     s.chaos >= 0
       ? "⚡ " + events[s.chaos] + " · " + Math.ceil(6 - ((t - 7) % 13)) + "s"
-      : until <= 2 && t > 0
+      : s.settings?.chaos && until <= 2 && t > 0
         ? "Chaos in " + Math.ceil(until)
         : "",
   );
@@ -383,10 +440,23 @@ function updateHud() {
   else if (p.burst && !old.burst) effect(600, 98, 0.2);
   else if (p.vy > 6 && old.ground) effect(280, 715, 0.17);
   if (old.falls != null && p.falls > old.falls && !p.out) {
-    toast("Back to checkpoint");
+    toast(
+      current === 5
+        ? p.lives === 1
+          ? "1 life left"
+          : p.lives + " lives left"
+        : map.race
+          ? "Back to checkpoint"
+          : "Back in play",
+    );
     effect(170, 62, 0.3);
   }
+  if (old.kos != null && p.kos > old.kos) {
+    toast("Knockout!  +1 KO");
+    effect(480, 1360, 0.32);
+  }
   old = {
+    kos: p.kos,
     count,
     chaos: s.chaos,
     score: p.score,
@@ -414,10 +484,21 @@ function frame(now) {
     if (online) {
       if (now - lastSend > 28) {
         lastSend = now;
-        send({
-          type: "input",
-          ...(dialog.open ? { x: 0, z: 0 } : sample(false)[0]),
-        });
+        const next = dialog.open ? { x: 0, z: 0 } : sample(false)[0];
+        send({ type: "input", ...next });
+        lastInput = next;
+      }
+      // Predict only a few ticks of motion. Results always use server frames.
+      if (prediction) {
+        lag += dt;
+        const input = [];
+        input[ids[0]] = lastInput;
+        while (lag >= DT && predictTime < 0.18 && !prediction.state.over) {
+          step(prediction, input);
+          lag -= DT;
+          predictTime += DT;
+          lastInput = input[ids[0]] = { x: lastInput.x, z: lastInput.z };
+        }
       }
     } else {
       lag += dt;
@@ -426,7 +507,7 @@ function frame(now) {
         lag -= DT;
       }
     }
-    draw(now * 0.001, dt, match.state, ids);
+    draw(now * 0.001, dt, prediction?.state || match.state, ids);
     if (match.state.over) endRound();
     else updateHud();
   }
@@ -435,7 +516,7 @@ function frame(now) {
 function pick(i) {
   u.skin = (i + roster.length) % roster.length;
   save();
-  lobby(u.skin);
+  lobby(u.skin, u.hat);
   renderHome();
 }
 function serverPanel() {
@@ -450,7 +531,25 @@ async function action(a) {
   effect();
   const [id, k] = a.split("-"),
     i = Number(k);
+  if (
+    [
+      "shop",
+      "wheel",
+      "packs",
+      "wear",
+      "buy",
+      "roll",
+      "order",
+      "verify",
+    ].includes(id)
+  )
+    return market(a);
   switch (id) {
+    case "difficulty":
+      u.difficulty = i;
+      save();
+      modesPanel();
+      break;
     case "play":
       start(u.mode);
       break;
@@ -485,6 +584,11 @@ async function action(a) {
       close();
       break;
     case "party":
+      if (!info) {
+        panel("Party", '<p id="connecting">Checking multiplayer server…</p>');
+        await refresh();
+        if (!dialog.open || !$("#connecting")) return;
+      }
       partyPanel(info);
       break;
     case "partymode":
@@ -515,6 +619,15 @@ async function action(a) {
       break;
     }
     case "create":
+      customPanel();
+      break;
+    case "hostgame": {
+      const opts = roomOptions();
+      u.mode = opts.mode;
+      save();
+      join("create", undefined, opts);
+      break;
+    }
     case "quick":
       if (match) leave();
       join(id);

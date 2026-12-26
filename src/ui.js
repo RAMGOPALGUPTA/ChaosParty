@@ -39,8 +39,10 @@ import {
   Plus,
   Crown,
   CheckCheck,
+  ShoppingBag,
+  Snowflake,
 } from "lucide";
-import { modes, roster, trails } from "./world.js";
+import { modes, roster, trails, ratings, levels } from "./world.js";
 import { user as u, quests, today } from "./profile.js";
 import { skins } from "./art.js";
 const icons = {
@@ -83,6 +85,8 @@ const icons = {
   Plus,
   Crown,
   CheckCheck,
+  ShoppingBag,
+  Snowflake,
 };
 export const $ = (s) => document.querySelector(s),
   home = $("#home"),
@@ -174,10 +178,10 @@ export function renderHome() {
     ) +
     '<div class="corner">' +
     btn(
-      "locker",
+      "shop",
       coin + u.coins + "<b>" + icon("Plus") + "</b>",
       "wallet",
-      "Coins and trails",
+      "Coins and shop",
     ) +
     topIcon(
       "sound",
@@ -200,12 +204,18 @@ export function renderHome() {
     roster[u.skin] +
     "</div>" +
     "<nav>" +
+    tab("shop", "ShoppingBag", "skybag", "Shop") +
     tab("locker", "Shirt", "rose", "Locker") +
     tab("records", "Trophy", "amber", "Records") +
     tab("quests", "CalendarCheck", "mint", "Quests") +
     "</nav>" +
     '<div class="help">' +
-    btn("help", icon("Gamepad2") + "How to play", "manual") +
+    btn(
+      "help",
+      icon("Gamepad2") + "<span>How to play</span>",
+      "manual",
+      "How to play",
+    ) +
     (document.fullscreenEnabled
       ? topIcon(
           "full",
@@ -218,18 +228,34 @@ export function renderHome() {
 export function modesPanel() {
   panel(
     "Choose a mode",
-    modes
-      .map((m, i) =>
-        choice(
-          "mode-" + i,
-          m.name,
-          m.type + " · " + m.hint,
-          ["Flag", "Flame", "Grid2X2", "Star", "Orbit"][i],
-          m.color,
-          u.mode === i,
-        ),
-      )
-      .join("") +
+    '<div class="levels">' +
+      levels
+        .map((l, i) =>
+          btn("difficulty-" + i, l, i === u.difficulty ? "on" : ""),
+        )
+        .join("") +
+      "</div><small>Choose difficulty, then tap a map to play. Map ratings show the base challenge.</small>" +
+      modes
+        .map((m, i) =>
+          choice(
+            "mode-" + i,
+            m.name,
+            m.type + " · " + ratings[i] + " · " + m.hint,
+            [
+              "Flag",
+              "Flame",
+              "Grid2X2",
+              "Star",
+              "Orbit",
+              "Zap",
+              "Crown",
+              "Snowflake",
+            ][i],
+            m.color,
+            u.mode === i,
+          ),
+        )
+        .join("") +
       choice(
         "cup",
         "Chaos Cup",
@@ -279,7 +305,7 @@ export function partyPanel(server) {
             "Globe2",
             "#00c198",
           )
-        : '<p class="note">This edition supports solo and split screen. For room codes and matchmaking, run the multiplayer build or connect your own server.</p>') +
+        : '<p class="note">Server unavailable. Reopen Party to try again or connect a different server. Split screen works offline.</p>') +
       btn("server", icon("Globe2") + "Server settings", "small"),
   );
 }
@@ -357,7 +383,11 @@ export function records(board) {
           ? "—"
           : i === 3
             ? u.best[i] + " stars"
-            : u.best[i].toFixed(2) + "s") +
+            : i === 5
+              ? u.best[i] + " KOs"
+              : i === 6
+                ? u.best[i] + " pts"
+                : u.best[i].toFixed(2) + "s") +
         "</span></div>",
     )
     .join("");
@@ -434,11 +464,11 @@ export function help(two = false) {
       modes[u.mode].name +
       "</h2><p>" +
       modes[u.mode].hint +
-      '</p><div class="line">Move <span>W A S D</span></div><div class="line">Jump <span>Space</span></div><div class="line">Dash / bump <span>Left Shift or E</span></div><div class="line">Pause / menu <span>Esc</span></div>' +
+      '</p><div class="line">Move <span>W A S D</span></div><div class="line">Jump <span>Space</span></div><div class="line">Dash / bump <span>Left Shift or E</span></div><div class="line">Punch · Pier & Circuit <span>F</span></div><div class="line">Pause / menu <span>Esc</span></div>' +
       (two
-        ? "<h2>Player 2</h2><p>Use arrow keys to move, Enter to jump and Right Shift to dash. Two controllers also work.</p>" +
+        ? "<h2>Player 2</h2><p>Use arrow keys to move, Enter to jump Right Shift to dash and period to punch. Two controllers also work.</p>" +
           btn("splitgo", "Start round", "solid gold")
-        : "<p>Look for the yellow marker above your pilot. Jump over pink bars, dash to knock rivals away and collect gold stars. A race star blocks the next hit. Chaos effects change the rules mid-round.</p><p>On touchscreens, drag the joystick and tap Jump or Dash. With a controller use the left stick, A and B.</p>" +
+        : "<p>Look for the yellow marker above your pilot. Jump over pink bars, dash to knock rivals away and collect gold stars. A race star blocks the next hit. Chaos effects change the rules mid-round.</p><p>On touchscreens, drag the joystick and tap Jump, Dash or Punch. With a controller use the left stick, A, B and X.</p>" +
           btn("close", "Got it", "solid gold")),
   );
 }
@@ -480,7 +510,9 @@ export function toast(msg) {
   toastTimer = setTimeout(() => el.classList.remove("show"), 2300);
 }
 export function roomPanel(data) {
-  const { people, you, code, quick, mode } = data;
+  const { people, you, code, quick, mode, settings: s } = data;
+  const awaiting = people.some((p) => p.waiting);
+  const ready = !awaiting && (s.bots || people.length > 1);
   panel(
     quick ? "Finding players" : "Party room",
     "<h2>" +
@@ -497,13 +529,111 @@ export function roomPanel(data) {
             p.name +
             (i === you ? " (you)" : "") +
             "<span>" +
-            (i === 0 && !quick ? "Host" : "Ready") +
+            (p.waiting ? "Results" : i === 0 && !quick ? "Host" : "Ready") +
             "</span></div>",
         )
         .join("") +
-      "<p>Open spots are filled with bots.</p>" +
-      (!quick && !you ? btn("launch", "Start match", "solid gold") : "") +
+      "<p>" +
+      people.length +
+      "/" +
+      s.capacity +
+      " players · " +
+      levels[s.difficulty] +
+      " · " +
+      (s.time || modes[mode].time) +
+      "s · Chaos " +
+      (s.chaos ? "on" : "off") +
+      (mode === 5 ? " · " + s.lives + " lives" : "") +
+      "</p><small>" +
+      (awaiting
+        ? "Waiting for players to return."
+        : s.bots
+          ? "Bots fill open spots."
+          : ready
+            ? "Humans only."
+            : "Waiting for a second player.") +
+      "</small>" +
+      (!quick && !you && ready
+        ? btn("launch", "Start match", "solid gold")
+        : "") +
       btn("leave", "Leave room", "small"),
     "leave",
   );
+}
+
+export function customPanel() {
+  const field = (key, label, options, value) =>
+    "<label>" +
+    label +
+    '<select id="opt-' +
+    key +
+    '">' +
+    options
+      .map(
+        ([n, k]) =>
+          '<option value="' +
+          n +
+          '" ' +
+          (value === n ? "selected" : "") +
+          ">" +
+          k +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>";
+  const range = (min, max) =>
+    Array.from({ length: max - min + 1 }, (_, i) => [i + min, i + min]);
+  const toggle = [
+    [1, "On"],
+    [0, "Off"],
+  ];
+  panel(
+    "Custom room",
+    field(
+      "mode",
+      "Map",
+      modes.map((m, i) => [i, m.name + " · " + m.type]),
+      u.mode,
+    ) +
+      '<div class="options">' +
+      field(
+        "difficulty",
+        "Difficulty",
+        levels.map((v, i) => [i, v]),
+        u.difficulty,
+      ) +
+      field("capacity", "Room size", range(2, 8), 8) +
+      field("bots", "Fill with bots", toggle, 1) +
+      field("chaos", "Chaos events", toggle, 1) +
+      field(
+        "time",
+        "Round length",
+        [
+          [0, "Map default"],
+          ...[30, 60, 90, 120].map((t) => [t, t + " seconds"]),
+        ],
+        0,
+      ) +
+      field("lives", "Pier lives", range(1, 5), 3) +
+      "</div>" +
+      '<p id="description"></p>' +
+      btn("hostgame", "Create room", "solid gold"),
+    "party",
+  );
+  const update = () => {
+    const i = Number($("#opt-mode").value);
+    $("#description").textContent = modes[i].hint;
+    $("#opt-lives").parentNode.hidden = i !== 5;
+  };
+  $("#opt-mode").onchange = update;
+  update();
+}
+export function roomOptions() {
+  const opts = {};
+  for (const select of dialog.querySelectorAll("select")) {
+    const key = select.id.slice(4),
+      value = Number(select.value);
+    opts[key] = ["bots", "chaos"].includes(key) ? !!value : value;
+  }
+  return opts;
 }

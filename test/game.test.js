@@ -121,3 +121,24 @@ test("display names remove markup and cap length", () => {
   assert.equal(clean("😎"), "Player");
   assert.equal(clean("0123456789012345").length, 14);
 });
+test("survival resolves remaining bots after the human falls", () => {
+  const g = local(2);
+  tick(g, 400);
+  assert.ok(g.state.over);
+  assert.ok(g.state.players.filter((p) => !p.out).length <= 1);
+  assert.ok(g.state.players.some((p) => p.out > g.state.players[0].out));
+});
+test("race star absorbs one collision and then expires", () => {
+  const g = local(),
+    p = g.state.players[0];
+  g.state.t = 1;
+  g.state.stars = [{ x: 0, z: 0, ready: 0 }];
+  tick(g, 1);
+  assert.equal(p.shield, true);
+  g.map.balls = [{ x: 0, z: 0, travel: 0, speed: 0 }];
+  tick(g, 1);
+  assert.equal(p.stun, 0);
+  assert.equal(p.shield, false);
+  tick(g, 70);
+  assert.ok(p.stun > 0);
+});

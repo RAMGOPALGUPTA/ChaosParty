@@ -155,6 +155,7 @@ export function newMatch(id, seed, humans, count = COUNT) {
         stun: 0,
         safe: 0,
         score: 0,
+        shield: false,
         best: 0,
         out: 0,
         finish: 0,
@@ -282,6 +283,12 @@ function driveBot(p, map, s) {
   return { x: x * k, z: z * k, jump, dash };
 }
 function strike(p, x, z) {
+  if (p.safe) return;
+  if (p.shield) {
+    p.shield = false;
+    p.safe = 1.1;
+    return;
+  }
   const k = 13 / Math.max(len(x, z), 0.1);
   p.vx = x * k;
   p.vz = z * k;
@@ -367,7 +374,8 @@ export function step({ map, state: s }, inputs) {
           continue;
         }
       }
-      if (map.id === 2 && !s.tiles[idx]) s.tiles[idx] = t + 0.94;
+      if (map.id === 2 && !s.tiles[idx])
+        s.tiles[idx] = Math.max(1.55, t + 0.94);
       if (
         map.pads.some(
           (a) => Math.abs(p.x - a.x) < 1.6 && Math.abs(p.z - a.z) < 1.2,
@@ -423,7 +431,8 @@ export function step({ map, state: s }, inputs) {
         len(a.x - p.x, a.z - p.z) < 1.12
       ) {
         p.score++;
-        a.ready = t + (map.race ? 2 : 1.6);
+        if (map.race) p.shield = true;
+        a.ready = t + (map.race ? 9 : 1.6);
         if (!map.race) {
           const rand = random(Math.round(t * 6000) + p.id);
           a.x = rand() * 23 - 11.5;
@@ -459,13 +468,23 @@ export function step({ map, state: s }, inputs) {
         b.z += dz * r;
       }
     }
+
   const humans = s.players.filter((p) => !p.bot);
-  if (
+  const survival = map.id === 2 || map.id === 4;
+  s.over =
     t >= s.limit ||
-    (map.race && humans.every((p) => p.finish)) ||
-    ((map.id === 2 || map.id === 4) &&
-      (s.players.filter((p) => !p.out).length <= 1 ||
-        humans.every((p) => p.out)))
-  )
-    s.over = true;
+    (map.race && humans.length > 0 && humans.every((p) => p.finish)) ||
+    (survival && s.players.filter((p) => !p.out).length <= 1);
+  // Simulate remaining bots without making eliminated players watch the whole round.
+  if (
+    !s.over &&
+    survival &&
+    humans.length &&
+    humans.every((p) => p.out) &&
+    !s.resolving
+  ) {
+    s.resolving = true;
+    while (!s.over) step({ map, state: s }, []);
+    delete s.resolving;
+  }
 }

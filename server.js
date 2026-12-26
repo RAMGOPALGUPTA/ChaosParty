@@ -22,6 +22,8 @@ const mime = {
   ".js": "text/javascript",
   ".webp": "image/webp",
   ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".txt": "text/plain; charset=utf-8",
 };
 const send = (ws, msg) => {
   if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 300000)
@@ -33,7 +35,14 @@ export function createGameServer() {
   const rooms = new Map(),
     board = [];
   const http = createServer(async (req, res) => {
-    const url = new URL(req.url, "http://localhost");
+    let url;
+    try {
+      url = new URL(req.url, "http://localhost");
+    } catch {
+      res.writeHead(400);
+      res.end();
+      return;
+    }
     res.setHeader("X-Content-Type-Options", "nosniff");
     if (url.pathname === "/api/chaos") {
       res.writeHead(200, {

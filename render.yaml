@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: chaos-party
+    runtime: docker
+    numInstances: 1
+    healthCheckPath: /api/chaos
+    autoDeploy: false

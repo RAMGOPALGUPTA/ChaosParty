@@ -165,7 +165,7 @@ export function createGameServer({ path = ":memory:" } = {}) {
     const s = r.game.state;
     const winner = ranking(r.game.map, s)[0];
     if (!winner.bot && (!r.game.map.race || winner.finish)) {
-      board.unshift({ name: winner.name, mode: r.mode, time: Date.now() });
+      board.unshift({ name: winner.name, mode: s.stage, time: Date.now() });
       board.splice(20);
     }
     broadcast(r, { type: "end", state: s });
@@ -266,6 +266,8 @@ export function createGameServer({ path = ":memory:" } = {}) {
           jump: c.input.jump || msg.jump === true,
           dash: c.input.dash || msg.dash === true,
           punch: c.input.punch || msg.punch === true,
+          grab: c.input.grab || msg.grab === true,
+          dive: c.input.dive || msg.dive === true,
         };
         c.lastInput = now;
       }
@@ -291,7 +293,12 @@ export function createGameServer({ path = ":memory:" } = {}) {
           r.members.map((c) => (Date.now() - c.lastInput > 350 ? {} : c.input)),
         );
         for (let c of r.members)
-          c.input.jump = c.input.dash = c.input.punch = false;
+          c.input.jump =
+            c.input.dash =
+            c.input.punch =
+            c.input.grab =
+            c.input.dive =
+              false;
         if (r.game.state.over) finish(r);
         else if (tick % 3 === 0)
           broadcast(r, { type: "snapshot", state: r.game.state });

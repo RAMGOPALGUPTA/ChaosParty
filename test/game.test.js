@@ -9,7 +9,6 @@ import {
   under,
   DT,
   mapFor,
-  events,
 } from "../src/world.js";
 import { clean } from "../src/profile.js";
 const local = (id = 0, seed = 593) =>
@@ -84,14 +83,14 @@ test("single pickup counts once and reappears elsewhere", () => {
   assert.equal(p.score, 1);
   assert.ok(g.state.stars[0].ready > 1);
 });
-test("chaos director rotates through all four modifiers", () => {
+test("chaos director rotates through all four race modifiers", () => {
   const g = local(),
     seen = new Set();
   for (let i = 0; i < 3500; i++) {
     step(g, []);
     if (g.state.chaos >= 0) seen.add(g.state.chaos);
   }
-  assert.equal(seen.size, events.length);
+  assert.deepEqual([...seen].sort(), [0, 1, 2, 3]);
 });
 test("map simulations terminate and bots complete randomized courses", () => {
   for (let id = 0; id < modes.length; id++)

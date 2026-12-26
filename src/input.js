@@ -48,7 +48,11 @@ export function setupTouch(show, fight = false) {
     punch.id = "punch";
     punch.textContent = "Punch";
     punch.onpointerdown = () => edge.add("KeyF");
-    touch.append(punch);
+    const grab = document.createElement("button");
+    grab.id = "grab";
+    grab.textContent = "Grab";
+    grab.onpointerdown = () => edge.add("KeyG");
+    touch.append(punch, grab);
   }
   const joy = touch.firstElementChild;
   let owner = null;
@@ -87,6 +91,8 @@ export function sample(two) {
     jump: tap("Space"),
     dash: tap("ShiftLeft", "KeyE"),
     punch: tap("KeyF"),
+    grab: tap("KeyG"),
+    dive: tap("KeyQ"),
   };
   const b = {
     x: keys("ArrowRight") - keys("ArrowLeft"),
@@ -94,6 +100,8 @@ export function sample(two) {
     jump: tap("Enter", "NumpadEnter"),
     dash: tap("ShiftRight", "Slash"),
     punch: tap("Period"),
+    grab: tap("Comma"),
+    dive: tap("Semicolon"),
   };
   if (!two) {
     a.x += b.x;
@@ -101,6 +109,8 @@ export function sample(two) {
     a.jump ||= b.jump;
     a.dash ||= b.dash;
     a.punch ||= b.punch;
+    a.grab ||= b.grab;
+    a.dive ||= b.dive;
   }
   const inputs = two ? [a, b] : [a];
   let gamepads;
@@ -121,7 +131,11 @@ export function sample(two) {
     v.dash ||= d && !pads[i].d;
     const f = gp.buttons[2]?.pressed;
     v.punch ||= f && !pads[i].f;
-    pads[i] = { j, d, f };
+    const g = gp.buttons[3]?.pressed,
+      q = gp.buttons[4]?.pressed;
+    v.grab ||= g && !pads[i].g;
+    v.dive ||= q && !pads[i].q;
+    pads[i] = { j, d, f, g, q };
   });
   edge.clear();
   return inputs;
@@ -154,5 +168,51 @@ export function effect(
     g.gain.exponentialRampToValueAtTime(0.0001, now + len);
     o.start();
     o.stop(now + len);
+  } catch {}
+}
+
+// Short percussive bursts are synthesized at contact time to avoid playback latency.
+let noise;
+export function contact(kind, pan = 0) {
+  if (!enabled) return;
+  const heavy = kind === "blast" || kind === "ko";
+  const length = heavy ? 0.28 : kind === "dive" ? 0.21 : 0.12;
+  effect(
+    heavy ? 142 : kind === "grab" ? 340 : 240,
+    heavy ? 33 : kind === "escape" ? 680 : 63,
+    length,
+    0.11,
+    "triangle",
+  );
+  if (!audio) return;
+  try {
+    if (!noise) {
+      noise = audio.createBuffer(
+        1,
+        Math.ceil(audio.sampleRate * 0.4),
+        audio.sampleRate,
+      );
+      const samples = noise.getChannelData(0);
+      for (let i = 0; i < samples.length; i++)
+        samples[i] = 2 * Math.random() - 1;
+    }
+    const o = audio.createBufferSource(),
+      filter = audio.createBiquadFilter(),
+      volume = audio.createGain(),
+      side = audio.createStereoPanner();
+    o.buffer = noise;
+    side.pan.value = Math.min(1, Math.max(-1, pan));
+    filter.type = "bandpass";
+    filter.frequency.value = heavy ? 370 : kind === "dive" ? 1700 : 980;
+    const now = audio.currentTime;
+    filter.frequency.exponentialRampToValueAtTime(
+      heavy ? 96 : 270,
+      now + length,
+    );
+    volume.gain.value = heavy ? 0.72 : 0.34;
+    volume.gain.exponentialRampToValueAtTime(0.001, now + length);
+    o.connect(filter).connect(volume).connect(side).connect(audio.destination);
+    o.start(now);
+    o.stop(now + length);
   } catch {}
 }

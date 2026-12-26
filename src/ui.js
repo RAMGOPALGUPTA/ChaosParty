@@ -39,11 +39,14 @@ import {
   Plus,
   Crown,
   CheckCheck,
+  Bomb,
+  Truck,
+  Mountain,
   ShoppingBag,
   Snowflake,
 } from "lucide";
 import { modes, roster, trails, ratings, levels } from "./world.js";
-import { user as u, quests, today } from "./profile.js";
+import { user as u, quests, today, progress, milestones } from "./profile.js";
 import { skins } from "./art.js";
 const icons = {
   Volume2,
@@ -85,6 +88,9 @@ const icons = {
   Plus,
   Crown,
   CheckCheck,
+  Bomb,
+  Truck,
+  Mountain,
   ShoppingBag,
   Snowflake,
 };
@@ -191,11 +197,20 @@ export function renderHome() {
     topIcon("settings", "Settings", "Settings") +
     "</div></div>" +
     '<div class="actions"><img src="/logo.webp" alt="Chaos Party" draggable="false">' +
-    btn("play", icon("Play", "currentColor") + "Play", "big gold") +
+    btn(
+      "play",
+      icon("Play", "currentColor") +
+        "<span>Play<small>" +
+        modes[u.mode].name +
+        "</small></span>",
+      "big gold quickplay",
+    ) +
     '<div class="duo">' +
     btn("party", icon("UsersRound", "currentColor") + "Party", "big violet") +
     btn("modes", icon("Grid2X2") + "Modes", "big blue") +
-    "</div></div>" +
+    "</div>" +
+    btn("tourmenu", icon("Trophy", "#ffda33") + "Tournaments", "seriesbutton") +
+    "</div>" +
     '<div class="carousel">' +
     btn("prev", icon("ChevronLeft"), "cycle", "Previous character") +
     btn("next", icon("ChevronRight"), "cycle", "Next character") +
@@ -235,9 +250,10 @@ export function modesPanel() {
         )
         .join("") +
       "</div><small>Choose difficulty, then tap a map to play. Map ratings show the base challenge.</small>" +
-      modes
-        .map((m, i) =>
-          choice(
+      [9, 8, 10, 5, 0, 1, 2, 3, 4, 6, 7]
+        .map((i) => {
+          const m = modes[i];
+          return choice(
             "mode-" + i,
             m.name,
             m.type + " · " + ratings[i] + " · " + m.hint,
@@ -250,11 +266,14 @@ export function modesPanel() {
               "Zap",
               "Crown",
               "Snowflake",
+              "Bomb",
+              "Truck",
+              "Mountain",
             ][i],
             m.color,
             u.mode === i,
-          ),
-        )
+          );
+        })
         .join("") +
       choice(
         "cup",
@@ -283,11 +302,18 @@ export function partyPanel(server) {
         "Monitor",
         "#7a44ec",
       ) +
+      choice(
+        "splittour",
+        "Two-player Grand Tour",
+        "Five rounds on this keyboard.",
+        "Trophy",
+        "#fa9617",
+      ) +
       (server
         ? choice(
             "create",
             "Create room",
-            "Host up to eight players.",
+            "Single map or tournament for 2–8 players.",
             "UsersRound",
             "#02bceb",
           ) +
@@ -383,7 +409,7 @@ export function records(board) {
           ? "—"
           : i === 3
             ? u.best[i] + " stars"
-            : i === 5
+            : [5, 8, 9, 10].includes(i)
               ? u.best[i] + " KOs"
               : i === 6
                 ? u.best[i] + " pts"
@@ -399,7 +425,18 @@ export function records(board) {
       u.wins +
       "<small>Wins</small></b><b>" +
       u.stars +
-      "<small>Stars</small></b></div><h2>Personal bests</h2>" +
+      "<small>Stars</small></b></div><h2>Career</h2>" +
+      '<div class="line">Knockouts · Throws · Tags <span>' +
+      u.kos +
+      " · " +
+      u.throws +
+      " · " +
+      u.tags +
+      '</span></div><div class="line">Titles · Tour best <span>' +
+      u.titles +
+      " · " +
+      u.tourBest +
+      " pts</span></div><h2>Personal bests</h2>" +
       best +
       (u.history.length
         ? "<h2>Recent results</h2>" +
@@ -454,7 +491,31 @@ export function daily() {
               )) +
           "</div>",
       )
-      .join("") + "<p>Quests refresh at midnight UTC.</p>",
+      .join("") +
+      "<p>Quests refresh at midnight UTC.</p>" +
+      btn(
+        "dailyTour",
+        "Daily Tour · " +
+          (u.dailyDone ? u.dailyBest + " pts" : "90 bonus coins"),
+        "small gold",
+      ) +
+      "<h2>Career milestones</h2>" +
+      milestones
+        .map(
+          ([title, desc, key, count, prize], i) =>
+            '<div class="quest"><div>' +
+            title +
+            "<small>" +
+            desc +
+            " · " +
+            Math.min(count, progress(key)) +
+            "/" +
+            count +
+            "</small></div><b>" +
+            (u.achieved.includes(i) ? "Earned" : coin + prize) +
+            "</b></div>",
+        )
+        .join(""),
   );
 }
 export function help(two = false) {
@@ -464,11 +525,11 @@ export function help(two = false) {
       modes[u.mode].name +
       "</h2><p>" +
       modes[u.mode].hint +
-      '</p><div class="line">Move <span>W A S D</span></div><div class="line">Jump <span>Space</span></div><div class="line">Dash / bump <span>Left Shift or E</span></div><div class="line">Punch · Pier & Circuit <span>F</span></div><div class="line">Pause / menu <span>Esc</span></div>' +
+      '</p><div class="line">Move <span>W A S D</span></div><div class="line">Jump <span>Space</span></div><div class="line">Dash / bump <span>Left Shift or E</span></div><div class="line">Dive in midair <span>Q or jump twice</span></div><div class="line">Punch <span>F</span></div><div class="line">Grab / throw <span>G</span></div><p>In combat arenas, grab nearby rivals, aim with movement and tap Grab again to throw. Jump twice while held to escape. Dash just after a hit to recover in the air. Each hit builds heat, making the next launch stronger. Stay clear for four seconds to start cooling down.</p><div class="line">Pause / menu <span>Esc</span></div>' +
       (two
-        ? "<h2>Player 2</h2><p>Use arrow keys to move, Enter to jump Right Shift to dash and period to punch. Two controllers also work.</p>" +
+        ? "<h2>Player 2</h2><p>Use arrows to move, Enter to jump, Right Shift to dash, period to punch and comma to grab. Tap jump again in midair to dive. Two controllers also work.</p>" +
           btn("splitgo", "Start round", "solid gold")
-        : "<p>Look for the yellow marker above your pilot. Jump over pink bars, dash to knock rivals away and collect gold stars. A race star blocks the next hit. Chaos effects change the rules mid-round.</p><p>On touchscreens, drag the joystick and tap Jump, Dash or Punch. With a controller use the left stick, A, B and X.</p>" +
+        : "<p>Look for the yellow marker above your pilot. Jump over pink bars, dash to knock rivals away and collect gold stars. A race star blocks the next hit. Chaos effects change the rules mid-round.</p><p>On touchscreens, drag the joystick and tap Jump, Dash, Punch or Grab. On a controller use the left stick, A, B, X and Y. Tap Jump again in midair to dive.</p>" +
           btn("close", "Got it", "solid gold")),
   );
 }
@@ -497,7 +558,7 @@ export function renderHud(split) {
       "tile pause",
       "Pause or leave",
     ) +
-    '<div class="effect"></div><div class="intro"></div><div class="cool"></div><div class="guide"></div>' +
+    '<div class="tourline"></div><div class="signal"></div><div id="feed"></div><div class="interval" hidden></div><div class="effect"></div><div class="intro"></div><div class="cool"></div><div class="guide"></div>' +
     (split ? '<div id="splitline"></div><div class="second"></div>' : "");
 }
 let toastTimer;
@@ -516,6 +577,7 @@ export function roomPanel(data) {
   panel(
     quick ? "Finding players" : "Party room",
     "<h2>" +
+      (s.series === 5 ? "Grand Tour · " : s.series === 3 ? "Knockout · " : "") +
       modes[mode].name +
       "</h2>" +
       (quick
@@ -543,7 +605,9 @@ export function roomPanel(data) {
       (s.time || modes[mode].time) +
       "s · Chaos " +
       (s.chaos ? "on" : "off") +
-      (mode === 5 ? " · " + s.lives + " lives" : "") +
+      ([5, 8, 10].includes(mode) || s.series
+        ? " · " + s.lives + " lives"
+        : "") +
       "</p><small>" +
       (awaiting
         ? "Waiting for players to return."
@@ -590,11 +654,21 @@ export function customPanel() {
   panel(
     "Custom room",
     field(
-      "mode",
-      "Map",
-      modes.map((m, i) => [i, m.name + " · " + m.type]),
-      u.mode,
+      "series",
+      "Format",
+      [
+        [0, "Single round"],
+        [5, "Grand Tour · 5 rounds"],
+        [3, "Knockout · 3 rounds"],
+      ],
+      0,
     ) +
+      field(
+        "mode",
+        "Opening map",
+        modes.map((m, i) => [i, m.name + " · " + m.type]),
+        u.mode,
+      ) +
       '<div class="options">' +
       field(
         "difficulty",
@@ -614,7 +688,7 @@ export function customPanel() {
         ],
         0,
       ) +
-      field("lives", "Pier lives", range(1, 5), 3) +
+      field("lives", "Arena lives", range(1, 5), 3) +
       "</div>" +
       '<p id="description"></p>' +
       btn("hostgame", "Create room", "solid gold"),
@@ -623,9 +697,10 @@ export function customPanel() {
   const update = () => {
     const i = Number($("#opt-mode").value);
     $("#description").textContent = modes[i].hint;
-    $("#opt-lives").parentNode.hidden = i !== 5;
+    $("#opt-lives").parentNode.hidden =
+      ![5, 8, 10].includes(i) && !Number($("#opt-series").value);
   };
-  $("#opt-mode").onchange = update;
+  $("#opt-mode").onchange = $("#opt-series").onchange = update;
   update();
 }
 export function roomOptions() {
@@ -636,4 +711,45 @@ export function roomOptions() {
     opts[key] = ["bots", "chaos"].includes(key) ? !!value : value;
   }
   return opts;
+}
+
+export function tournaments() {
+  today();
+  panel(
+    "Tournaments",
+    '<div class="stats"><b>' +
+      u.tours +
+      "<small>Played</small></b><b>" +
+      u.titles +
+      "<small>Titles</small></b><b>" +
+      u.tourBest +
+      "<small>Best tour</small></b></div>" +
+      choice(
+        "tour",
+        "Grand Tour",
+        "Five events. Keep your points across rounds. Double points in the final.",
+        "Trophy",
+        "#ff9712",
+      ) +
+      choice(
+        "cut",
+        "Knockout",
+        "Eight start, six qualify, four reach the final. Win the last arena for the title.",
+        "Flame",
+        "#fa3762",
+      ) +
+      choice(
+        "dailyTour",
+        "Daily Tour",
+        u.dailyDone
+          ? "Today’s best · " + u.dailyBest + " points. Try to beat it!"
+          : "Same five challenges all day. Finish to earn 90 bonus coins.",
+        "CalendarCheck",
+        "#00ba96",
+      ) +
+      btn("party", "Play with friends", "small") +
+      "<small>Difficulty · " +
+      levels[u.difficulty] +
+      " · Change in Modes</small>",
+  );
 }

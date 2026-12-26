@@ -1,7 +1,10 @@
+import { live } from "./live.js";
 import { api } from "./api.js";
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
+    if (path === "/api/live" && typeof WebSocketPair !== "undefined")
+      return live(request, env);
     if (path.startsWith("/api/")) return api(request, env);
     const file = ASSET_TABLE[path === "/" ? "/index.html" : path];
     if (!Array.isArray(file))

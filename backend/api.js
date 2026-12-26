@@ -9,7 +9,12 @@ export async function api(request, env) {
   const json = (obj, status = 200) => Response.json(obj, { headers, status });
   try {
     if (url.pathname === "/api/chaos")
-      return json({ version: 1, transport: "http", board: [] });
+      return json({
+        version: 1,
+        transport: "http",
+        live: typeof WebSocketPair !== "undefined",
+        board: [],
+      });
     if (
       request.method !== "POST" ||
       !request.headers.get("content-type")?.startsWith("application/json") ||

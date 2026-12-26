@@ -63,8 +63,22 @@ test("two clients join, server enforces host, validates inputs, resumes and retu
   back.send({ type: "resume", code, token });
   assert.equal((await back.get("start")).you, 1);
   await back.get("snapshot", (m) => m.state.t > 0);
-  back.send({ type: "input", x: 10000, y: 90, score: 123, finish: 2 });
-  const s = (await a.get("snapshot", (m) => m.state.t > 0.2)).state;
+  // The host can already have queued snapshots when the guest sends input.
+  // A jump identifies the first server frame that processed this exact packet.
+  back.send({
+    type: "input",
+    jump: true,
+    x: 10000,
+    y: 90,
+    score: 123,
+    finish: 2,
+  });
+  const s = (await a.get("snapshot", (m) => m.state.players[1].vy > 2)).state;
+  assert.ok(s.t > 0 && s.t < 1);
+  assert.deepEqual(
+    s,
+    (await back.get("snapshot", (m) => m.state.t === s.t)).state,
+  );
   assert.ok(s.players[1].x > game.state.players[1].x);
   assert.ok(Math.abs(s.players[1].vx) < 9);
   assert.equal(s.players[1].score, 0);
@@ -113,4 +127,39 @@ test("WebSocket room enforces custom capacity and knockout rules", async (t) => 
   assert.equal(round.state.players.length, 2);
   assert.equal(round.state.players[1].hat, 2);
   assert.equal(round.state.players[0].lives, 1);
+});
+test("two WebSocket players see the same Grand Tour, jump, dive and reconnect", async (t) => {
+  const { client } = await setup(t),
+    a = await client(),
+    b = await client();
+  a.send({
+    type: "create",
+    mode: 9,
+    settings: { series: 5, capacity: 2, bots: false, chaos: false, time: 30 },
+  });
+  const { code } = await a.get("lobby");
+  b.send({ type: "join", code });
+  const { token } = await b.get("token");
+  await a.get("lobby", (m) => m.people.length === 2);
+  a.send({ type: "start" });
+  const start = await b.get("start");
+  assert.equal(start.state.tour.route.length, 5);
+  assert.deepEqual(start.state.tour, (await a.get("start")).state.tour);
+  await a.get("snapshot", (m) => m.state.t > 0.08);
+  a.send({ type: "input", jump: true });
+  const air = await b.get("snapshot", (m) => m.state.players[0].vy > 2);
+  a.send({ type: "input", dive: true, z: 1 });
+  const dash = await b.get("snapshot", (m) => m.state.players[0].hasDived);
+  assert.ok(dash.state.t > air.state.t);
+  assert.deepEqual(
+    (await a.get("snapshot", (m) => m.state.t === dash.state.t)).state,
+    dash.state,
+  );
+  b.ws.close();
+  await once(b.ws, "close");
+  const c = await client();
+  c.send({ type: "resume", code, token });
+  const back = await c.get("start");
+  assert.deepEqual(back.state.tour.route, start.state.tour.route);
+  assert.equal(back.you, 1);
 });

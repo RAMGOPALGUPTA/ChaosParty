@@ -136,3 +136,56 @@ test("simulated provider, verified amounts only, isolated wallets and single pay
   assert.equal(final.balance, 20);
   assert.deepEqual(final.items, [1]);
 });
+test("two hosted clients agree at all five round boundaries, results and rematch", async (t) => {
+  const db = database(t);
+  let now = 100000;
+  const host = await dispatch(
+    db,
+    {
+      type: "create",
+      mode: 9,
+      settings: { series: 5, capacity: 2, bots: false, time: 30 },
+    },
+    now,
+  );
+  const code = host.code;
+  const guest = await dispatch(db, { type: "join", code }, now);
+  const act = (slot, type = "sync", input = {}) =>
+    dispatch(db, { type, secret: slot.secret, code, input }, now);
+  let a = await act(host, "start"),
+    b;
+  const route = a.state.tour.route,
+    seen = new Set();
+  for (let i = 0; i < 420 && a.type !== "end"; i++) {
+    now += 500;
+    a = await act(host, "sync", { x: Math.sin(i), jump: i % 6 === 0 });
+    b = await act(guest, "sync", { z: Math.cos(i), grab: i % 5 === 0 });
+    if (!seen.has(a.state.stage) || a.type === "end") {
+      assert.deepEqual(JSON.parse(JSON.stringify(a.state)), b.state);
+      seen.add(a.state.stage);
+    }
+    assert.equal(a.state.stage, route[a.state.tour.round]);
+    assert.equal(a.state.tour.round, b.state.tour.round);
+    assert.equal(a.state.t, b.state.t);
+  }
+  assert.equal(a.type, "end");
+  assert.equal(b.type, "end");
+  assert.deepEqual([...seen], route);
+  assert.equal(a.state.tour.history.length, 5);
+  assert.ok(a.state.tour.finished);
+  await act(guest, "return");
+  await act(host, "return");
+  const retry = await act(host, "start");
+  assert.equal(retry.state.tour.round, 0);
+  assert.deepEqual(retry.state.tour.points, [0, 0]);
+});
+test("a live key and enable flag alone cannot allow real checkout", () => {
+  assert.equal(
+    environment({
+      ALLOW_LIVE_PAYMENTS: "true",
+      RAZORPAY_KEY_ID: "rzp_live_dummy",
+      RAZORPAY_KEY_SECRET: "dummy",
+    }),
+    "offline",
+  );
+});

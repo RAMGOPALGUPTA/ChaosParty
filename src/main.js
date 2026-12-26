@@ -1,3 +1,5 @@
+import { theme, combat, stocked } from "./arenas.js";
+import { feedback } from "./feedback.js";
 import "./style.css";
 import { market } from "./market.js";
 import { lobby, course, draw, resolution } from "./view.js";
@@ -19,7 +21,16 @@ import {
   effect,
   sound,
 } from "./input.js";
-import { user as u, clean, save, results, quests, today } from "./profile.js";
+import {
+  user as u,
+  clean,
+  save,
+  recordGame,
+  dailySeed,
+  nextMilestone,
+  quests,
+  today,
+} from "./profile.js";
 import {
   serverInfo,
   host,
@@ -38,6 +49,7 @@ import {
   hud,
   renderHome,
   modesPanel,
+  tournaments,
   customPanel,
   roomOptions,
   partyPanel,
@@ -52,6 +64,11 @@ import {
   roomPanel,
 } from "./ui.js";
 
+let dailyRun = false,
+  clip = [],
+  highlight = null,
+  lastCapture = 0,
+  replay = null;
 let lastMenuFrame = -1000,
   match,
   prediction,
@@ -80,7 +97,7 @@ const local = () => ({
   trail: u.trail,
 });
 const refresh = () => serverInfo().then((v) => (info = v));
-const controlsHint = "WASD  Move　 Space  Jump　 Shift  Dash";
+const controlsHint = "WASD move · Space jump · Q dive · Shift dash";
 const close = () => {
   dialog.close();
   clearInputs();
@@ -98,6 +115,10 @@ const leave = () => {
 function toHome() {
   close();
   match = null;
+  dailyRun = false;
+  clip = [];
+  highlight = null;
+  replay = null;
   split = false;
   document.body.className = "";
   home.hidden = false;
@@ -108,24 +129,30 @@ function toHome() {
 }
 function launch(game, people) {
   match = game;
+  predictTime = 0;
   prediction = null;
   lastInput = {};
   ids = people;
   split = ids.length === 2;
   current = match.map.id;
+  clip = [];
+  lastCapture = -10;
+  replay = null;
   home.hidden = true;
-  document.body.className =
-    "playing " +
-    ["sky", "magma", "tiles", "spark", "cycle", "pier", "neon", "ice"][current];
+  document.body.className = "playing " + theme[current];
   course(match.map);
   renderHud(split);
-  setupTouch(!split && touchDevice(), [5, 6].includes(current));
+  setupTouch(!split && touchDevice(), combat(current));
   close();
   old = {};
   lag = 0;
   prev = performance.now();
 }
-function start(id, two = false) {
+function start(id, two = false, series = 0, isDaily = false) {
+  dailyRun = isDaily;
+  highlight = null;
+  const gameSeed = isDaily ? dailySeed() : seed();
+
   online = false;
   const humans = [local()];
   if (two)
@@ -135,7 +162,10 @@ function start(id, two = false) {
       trail: 1,
     });
   launch(
-    newMatch(id, seed(), humans, 8, { difficulty: u.difficulty }),
+    newMatch(id, gameSeed, humans, 8, {
+      difficulty: isDaily ? 1 : u.difficulty,
+      series,
+    }),
     two ? [0, 1] : [0],
   );
 }
@@ -153,11 +183,14 @@ function pause() {
       (online
         ? "The online round continues while this menu is open."
         : split
-          ? "P1 · WASD, Space, Left Shift, F. P2 · Arrows, Enter, Right Shift, period."
-          : controlsHint) +
+          ? "P1 · WASD, Space, Shift, F, G. P2 · Arrows, Enter, Right Shift, period, comma."
+          : controlsHint +
+            (combat(current) ? " · F punch · G grab or throw" : "")) +
       "</p>" +
       btn("resume", "Resume", "solid gold") +
-      (!online && !cup ? btn("restart", "Restart round", "small") : "") +
+      (!online && !cup && !match.state.tour
+        ? btn("restart", "Restart round", "small")
+        : "") +
       btn("leave", "Leave match", "small"),
     "resume",
   );
@@ -173,6 +206,8 @@ function showRoom() {
   else panel("Party room", "<p>Returning to your room…</p>", "leave");
 }
 function join(type, code, opts = {}) {
+  dailyRun = false;
+  highlight = null;
   online = true;
   panel(
     "Connecting",
@@ -198,7 +233,16 @@ function receive(msg) {
       break;
     case "start":
       if (!room) room = msg;
+      if (!running()) highlight = null;
       if (running()) {
+        if (current !== msg.state.stage)
+          launch(
+            {
+              map: mapFor(msg.state.stage, msg.state.seed, msg.state.settings),
+              state: msg.state,
+            },
+            ids,
+          );
         match.state = msg.state;
         prediction = null;
         toast("Reconnected");
@@ -206,7 +250,7 @@ function receive(msg) {
       }
       launch(
         {
-          map: mapFor(msg.mode, msg.seed, msg.state.settings),
+          map: mapFor(msg.state.stage, msg.seed, msg.state.settings),
           state: msg.state,
         },
         [msg.you],
@@ -214,6 +258,16 @@ function receive(msg) {
       break;
     case "snapshot":
       if (running()) {
+        if (current !== msg.state.stage) {
+          launch(
+            {
+              map: mapFor(msg.state.stage, msg.state.seed, msg.state.settings),
+              state: msg.state,
+            },
+            ids,
+          );
+          return;
+        }
         match.state = msg.state;
         prediction = { state: structuredClone(msg.state), map: match.map };
         predictTime = 0;
@@ -222,6 +276,14 @@ function receive(msg) {
       break;
     case "end":
       if (running()) {
+        if (current !== msg.state.stage)
+          launch(
+            {
+              map: mapFor(msg.state.stage, msg.state.seed, msg.state.settings),
+              state: msg.state,
+            },
+            ids,
+          );
         match.state = msg.state;
         endRound();
       }
@@ -241,11 +303,30 @@ function receive(msg) {
 }
 const ordinal = (n) => n + (["st", "nd", "rd"][n - 1] || "th");
 function endRound() {
+  if (online) capture();
   const { map, state: s } = match;
   const order = ranking(map, s);
   const self = s.players[ids[0]],
     place = order.indexOf(self) + 1;
-  const reward = results(map, s, self, place);
+  const reward = recordGame(map, s, self.id, place, dailyRun);
+  const goal = nextMilestone();
+  const goalCard = goal
+    ? '<div class="nextgoal"><b>' +
+      goal.title +
+      " · +" +
+      goal.coins +
+      " coins</b><small>" +
+      goal.description +
+      "　" +
+      goal.now +
+      " / " +
+      goal.total +
+      '</small><progress value="' +
+      goal.now +
+      '" max="' +
+      goal.total +
+      '"></progress></div>'
+    : "";
   effect(reward.win ? 560 : 410, reward.win ? 1300 : 224, 0.41);
   setupTouch(false);
   hud.hidden = true;
@@ -275,6 +356,22 @@ function endRound() {
       label = "Next round";
     }
   }
+  if (s.tour) {
+    sub =
+      (dailyRun
+        ? "Daily Tour"
+        : s.tour.route.length === 3
+          ? "Knockout"
+          : "Grand Tour") + " · Final standings";
+    next = dailyRun
+      ? "dailyTour"
+      : split
+        ? "splittour"
+        : s.tour.route.length === 5
+          ? "tour"
+          : "cut";
+    label = dailyRun ? "Beat your score" : "New tournament";
+  }
   if (split)
     title =
       "P1 " +
@@ -286,19 +383,27 @@ function endRound() {
     next = room?.quick ? "quick" : "room";
   }
   const score = (p) =>
-    cup?.round === 3
-      ? cup.points[p.id] + " pts"
-      : map.race
-        ? p.finish
-          ? p.finish.toFixed(2) + "s"
-          : "DNF"
-        : map.id === 5
-          ? p.kos + " KO · " + p.lives + " ♥"
-          : map.id === 6
-            ? p.score + " pts"
-            : map.id === 3
-              ? p.score + " ★"
-              : (p.out || s.t).toFixed(1) + "s";
+    s.tour
+      ? s.tour.route.length === 5
+        ? s.tour.points[p.id] + " pts"
+        : p.cut
+          ? "Out"
+          : "Finalist"
+      : cup?.round === 3
+        ? cup.points[p.id] + " pts"
+        : map.race
+          ? p.finish
+            ? p.finish.toFixed(2) + "s"
+            : "DNF"
+          : map.id === 9
+            ? p.kos + " KO · " + p.hits + " hits"
+            : stocked(map.id)
+              ? p.kos + " KO · " + p.lives + " ♥"
+              : map.id === 6
+                ? p.score + " pts"
+                : map.id === 3
+                  ? p.score + " ★"
+                  : (p.out || s.t).toFixed(1) + "s";
   const rows = list
     .map(
       (p, i) =>
@@ -323,13 +428,28 @@ function endRound() {
       reward.xp +
       " XP　+" +
       reward.coins +
-      " coins</div><div>" +
+      " coins</div>" +
+      (reward.best ? '<div class="pb">Personal best!</div>' : "") +
+      reward.badges
+        .map((title) => '<div class="pb">' + title + "</div>")
+        .join("") +
+      "<div>" +
       rows +
       "</div>" +
       btn(next, label, "solid gold") +
+      goalCard +
+      (highlight
+        ? btn("watch", icon("Play") + "Watch highlight", "small")
+        : "") +
       btn("leave", "Lobby", "small"),
     "leave",
   );
+  if (reward.win) {
+    dialog.classList.add("winner");
+    dialog.addEventListener("close", () => dialog.classList.remove("winner"), {
+      once: true,
+    });
+  }
 }
 function cupStart() {
   cup = {
@@ -354,7 +474,9 @@ function updateHud() {
     m = modes[current],
     order = ranking(map, s),
     place = order.indexOf(p) + 1;
-  const time = Math.ceil(s.limit - Math.max(0, t));
+  feedback(s, p.id, old, dailyRun);
+  if (s.tour?.pause) return;
+  const time = Math.max(0, Math.ceil(s.limit - Math.max(0, t)));
   textOf(
     "#time",
     Math.floor(time / 60) + ":" + String(time % 60).padStart(2, "0"),
@@ -364,15 +486,17 @@ function updateHud() {
       ? "Out"
       : q.finish
         ? "Finished"
-        : current === 5
-          ? q.lives + " ♥ · " + q.kos + " KO"
-          : current === 6
-            ? q.score + " pts"
-            : current === 3
-              ? q.score + " ★"
-              : map.race
-                ? ordinal(order.indexOf(q) + 1)
-                : s.players.filter((x) => !x.out).length + " left";
+        : current === 9
+          ? q.kos + " KO · " + q.hits + " hits"
+          : stocked(current)
+            ? q.lives + " ♥ · " + q.kos + " KO"
+            : current === 6
+              ? q.score + " pts"
+              : current === 3
+                ? q.score + " ★"
+                : map.race
+                  ? ordinal(order.indexOf(q) + 1)
+                  : s.players.filter((x) => !x.out).length + " left";
   textOf("#place", split ? "P1 · " + status(p) : status(p));
   textOf(
     "#stat",
@@ -383,9 +507,22 @@ function updateHud() {
         : m.name,
   );
   const dash = (q) =>
-    ([5, 6].includes(current)
+    (combat(current)
       ? (q.punch ? "Punch " + q.punch.toFixed(1) + "s" : "Punch ready") + " · "
       : "") +
+    (q.carry >= 0
+      ? "Throw · "
+      : combat(current)
+        ? q.reach
+          ? "Grab " + q.reach.toFixed(1) + " · "
+          : "Grab ready · "
+        : "") +
+    (q.heat > 0 ? Math.ceil(q.heat) + "% heat · " : "") +
+    (q.power
+      ? "Power " + Math.ceil(q.power) + " · "
+      : q.jet
+        ? "Boost " + Math.ceil(q.jet) + " · "
+        : "") +
     (q.shield ? "Shield · " : "") +
     (q.cool ? "Dash " + q.cool.toFixed(1) + "s" : "Dash ready");
   textOf(".cool", split ? "" : dash(p));
@@ -394,9 +531,11 @@ function updateHud() {
     split
       ? dash(p)
       : p.out || p.finish
-        ? "Spectating remaining players"
+        ? ""
         : !touchDevice() && t < 8
-          ? controlsHint + ([5, 6].includes(current) ? "　 F  Punch" : "")
+          ? combat(current)
+            ? "Space jump · F punch · G grab / throw"
+            : controlsHint
           : "",
   );
   if (split)
@@ -426,13 +565,17 @@ function updateHud() {
   }
   if (old.chaos !== s.chaos && s.chaos >= 0)
     effect(180, 980, 0.45, 0.095, "triangle");
-  const until = 7 + 13 * Math.ceil((t - 7) / 13) - t;
+  const until = s.director.next - t;
   textOf(
     ".effect",
     s.chaos >= 0
-      ? "⚡ " + events[s.chaos] + " · " + Math.ceil(6 - ((t - 7) % 13)) + "s"
+      ? "⚡ " +
+          events[s.chaos] +
+          " · " +
+          Math.ceil(s.director.expires - t) +
+          "s"
       : s.settings?.chaos && until <= 2 && t > 0
-        ? "Chaos in " + Math.ceil(until)
+        ? events[s.director.choice] + " in " + Math.ceil(until)
         : "",
   );
   if (old.score != null && p.score > old.score) effect(880, 1440, 0.16);
@@ -441,7 +584,7 @@ function updateHud() {
   else if (p.vy > 6 && old.ground) effect(280, 715, 0.17);
   if (old.falls != null && p.falls > old.falls && !p.out) {
     toast(
-      current === 5
+      stocked(current)
         ? p.lives === 1
           ? "1 life left"
           : p.lives + " lives left"
@@ -456,6 +599,8 @@ function updateHud() {
     effect(480, 1360, 0.32);
   }
   old = {
+    serial: old.serial,
+    tick: old.tick,
     kos: p.kos,
     count,
     chaos: s.chaos,
@@ -465,12 +610,79 @@ function updateHud() {
     ground: p.ground,
     falls: p.falls,
     place,
+    finished: old.finished,
   };
+}
+function readInputs() {
+  const set = sample(split);
+  for (let i = 0; i < ids.length; i++) {
+    const p = match.state.players[ids[i]],
+      a = set[i];
+    if (
+      a.jump &&
+      !p.ground &&
+      p.heldBy < 0 &&
+      !p.grace &&
+      !p.hasDived &&
+      p.y > 0.14
+    ) {
+      a.dive = true;
+      a.jump = false;
+    }
+  }
+  return set;
+}
+function capture() {
+  const s = match.state,
+    p = s.players[ids[0]];
+  const decisive =
+    p.kos > (clip.at(-1)?.players[p.id].kos || 0) ||
+    (p.finish && !old.finished);
+  if (
+    s.t < 0 ||
+    s.tour?.pause ||
+    (s.t - lastCapture < 0.068 && !s.over && !decisive)
+  )
+    return;
+  lastCapture = s.t;
+  clip.push(structuredClone(s));
+  if (clip.length > 52) clip.shift();
+  if (clip.length > 4 && (decisive || (s.over && !highlight))) {
+    highlight = { map: match.map, frames: clip.slice(), ids: [...ids] };
+  }
+  old.finished = !!p.finish;
+}
+function stopReplay() {
+  replay = null;
+  hud.hidden = true;
+  dialog.showModal();
+}
+function watch() {
+  if (!highlight) return;
+  dialog.close();
+  hud.hidden = false;
+  document.body.className = "playing " + theme[highlight.map.id];
+  course(highlight.map);
+  hud.innerHTML =
+    '<div class="readout"><b>Highlight</b></div>' +
+    btn("backresult", "Results", "small pause");
+  replay = { index: 0, at: highlight.frames[0].t };
 }
 function frame(now) {
   const dt = Math.max(0.001, Math.min((now - prev) * 0.001, 0.16));
   prev = now;
-  if (!match) {
+  if (replay) {
+    const frames = highlight.frames;
+    replay.at += dt * 0.78;
+    while (
+      replay.index + 1 < frames.length &&
+      frames[replay.index + 1].t <= replay.at
+    )
+      replay.index++;
+    const frame = frames[replay.index];
+    draw(frame.t, dt, frame, highlight.ids);
+    if (replay.at > frames.at(-1).t + 0.5) stopReplay();
+  } else if (!match) {
     if (!dialog.open && now - lastMenuFrame > 32) {
       draw(now * 0.001, dt);
       lastMenuFrame = now;
@@ -484,7 +696,10 @@ function frame(now) {
     if (online) {
       if (now - lastSend > 28) {
         lastSend = now;
-        const next = dialog.open ? { x: 0, z: 0 } : sample(false)[0];
+        const next =
+          dialog.open || match.state.tour?.pause
+            ? { x: 0, z: 0 }
+            : readInputs()[0];
         send({ type: "input", ...next });
         lastInput = next;
       }
@@ -494,6 +709,7 @@ function frame(now) {
         const input = [];
         input[ids[0]] = lastInput;
         while (lag >= DT && predictTime < 0.18 && !prediction.state.over) {
+          if (prediction.state.tour?.pause) break;
           step(prediction, input);
           lag -= DT;
           predictTime += DT;
@@ -503,10 +719,15 @@ function frame(now) {
     } else {
       lag += dt;
       while (lag >= DT && !match.state.over) {
-        step(match, sample(split));
+        step(match, readInputs());
+        if (current !== match.map.id) {
+          launch(match, ids);
+          break;
+        }
         lag -= DT;
       }
     }
+    capture();
     draw(now * 0.001, dt, prediction?.state || match.state, ids);
     if (match.state.over) endRound();
     else updateHud();
@@ -545,6 +766,30 @@ async function action(a) {
   )
     return market(a);
   switch (id) {
+    case "watch":
+      watch();
+      break;
+    case "backresult":
+      stopReplay();
+      break;
+    case "tourmenu":
+      tournaments();
+      break;
+    case "tour":
+    case "splittour":
+    case "dailyTour":
+      start(
+        id === "dailyTour"
+          ? [8, 9, 10][dailySeed() % 3]
+          : [8, 9, 10][seed() % 3],
+        id === "splittour",
+        5,
+        id === "dailyTour",
+      );
+      break;
+    case "cut":
+      start([0, 7, 1][seed() % 3], false, 3);
+      break;
     case "difficulty":
       u.difficulty = i;
       save();
@@ -747,6 +992,12 @@ async function action(a) {
       break;
   }
 }
+document.addEventListener("keydown", (e) => {
+  if (replay && e.code === "Escape") {
+    e.preventDefault();
+    stopReplay();
+  }
+});
 document.addEventListener("click", (e) => {
   const a = e.target.closest("button")?.dataset.action;
   if (a) action(a);

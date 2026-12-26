@@ -1,6 +1,7 @@
 import { remote } from "./remote.js";
 import { modes, rules } from "./world.js";
 let web,
+  live = false,
   hosted = false;
 import { user, clean } from "./profile.js";
 let socket,
@@ -41,6 +42,7 @@ export const serverInfo = async () => {
     const r = await fetch("/api/chaos", { signal: AbortSignal.timeout(7000) });
     if (r.ok && r.headers.get("content-type")?.includes("application/json")) {
       const obj = await r.json();
+      live = !!obj.live;
       if (obj.version === 1) hosted = obj.transport === "http";
       if (obj.version === 1)
         return {
@@ -74,6 +76,63 @@ export function disconnect() {
   socket = null;
   session = null;
 }
+// A separately hosted room is outside the app origin. Validate its score
+// fields and references before using them in a result panel or replay.
+export function validFrame(s) {
+  const count = s.players?.length;
+  const index = (i) => Number.isInteger(i) && i >= 0 && i < count;
+  const stage = (i) => Number.isInteger(i) && i >= 0 && i < modes.length;
+  const numeric = (v) =>
+    Array.isArray(v) && v.length === count && v.every(Number.isFinite);
+  if (
+    !Array.isArray(s.players) ||
+    !count ||
+    count > 8 ||
+    !stage(s.stage) ||
+    !s.director ||
+    ![s.seed, s.t, s.limit].every(Number.isFinite) ||
+    !Array.isArray(s.vfx) ||
+    !s.players.every(
+      (p, i) =>
+        p.id === i &&
+        [p.hits, p.tags, p.throws, p.reach, p.grip, p.heat].every(
+          Number.isFinite,
+        ),
+    )
+  )
+    return false;
+  const t = s.tour;
+  if (!t) return true;
+  return (
+    Array.isArray(t.route) &&
+    [3, 5].includes(t.route.length) &&
+    t.route.every(stage) &&
+    Number.isInteger(t.round) &&
+    t.route[t.round] === s.stage &&
+    Number.isFinite(t.pause) &&
+    numeric(t.points) &&
+    Array.isArray(t.cut) &&
+    t.cut.every(index) &&
+    Array.isArray(t.order) &&
+    t.order.every(index) &&
+    ((!t.finished && !t.pause) || new Set(t.order).size === count) &&
+    Array.isArray(t.history) &&
+    t.history.length === t.round + Number(!!(t.pause || t.finished)) &&
+    t.history.every(
+      (h, j) =>
+        h.stage === t.route[j] &&
+        numeric(h.gain) &&
+        Number.isFinite(h.time) &&
+        Array.isArray(h.results) &&
+        h.results.length === count &&
+        h.results.every((p) =>
+          [p.finish, p.out, p.place, p.score, p.kos, p.tags, p.throws].every(
+            Number.isFinite,
+          ),
+        ),
+    )
+  );
+}
 export function connect(type, code, receive, running, settings = {}) {
   disconnect();
   if (hosted && !endpoint) {
@@ -89,6 +148,7 @@ export function connect(type, code, receive, running, settings = {}) {
         settings,
       },
       receive,
+      live,
     );
     return;
   }
@@ -140,6 +200,11 @@ export function connect(type, code, receive, running, settings = {}) {
         )
           throw Error();
         if (msg.type === "lobby") msg.settings = rules(msg.settings);
+        if (
+          ["snapshot", "start", "end"].includes(msg.type) &&
+          !validFrame(msg.state)
+        )
+          throw Error();
         const players = msg.people || msg.state?.players;
         if (players) {
           if (!Array.isArray(players) || players.length > 8) throw Error();

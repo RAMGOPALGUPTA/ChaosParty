@@ -20,7 +20,7 @@ COPY backend backend
 COPY drizzle drizzle
 ENV CHAOS_DB=/game/data/game.sqlite
 RUN mkdir -p data && chown node:node data
-COPY src/world.js src/catalog.js src/profile.js src/
+COPY src/world.js src/catalog.js src/profile.js src/arenas.js src/combat.js src/
 USER node
 EXPOSE 3000
 CMD ["node","server.js"]

@@ -1,3 +1,19 @@
+import {
+  arenaFloors,
+  arenaState,
+  botArena,
+  burst,
+  combat,
+  floorZ,
+  gateAt,
+  islandSafe,
+  lavaPhase,
+  newModes,
+  stocked,
+  tickDirector,
+  tickFuse,
+} from "./arenas.js";
+import { strike, attack, grapple, carryPose, tumble } from "./combat.js";
 // Shared deterministic simulation. World coordinates: +x right, +z down the course, +y up.
 export const DT = 1 / 60,
   COUNT = 8;
@@ -58,6 +74,7 @@ export const modes = [
     time: 105,
     color: "#2580ec",
   },
+  ...newModes,
 ];
 export const ratings = [
   "Easy",
@@ -68,12 +85,16 @@ export const ratings = [
   "Medium",
   "Medium",
   "Hard",
+  "Medium",
+  "Hard",
+  "Hard",
 ];
 export const levels = ["Easy", "Normal", "Hard"];
 export function rules(input = {}) {
   const n = (v, min, max, fallback) =>
     Number.isInteger(v) && v >= min && v <= max ? v : fallback;
   return {
+    ...([3, 5].includes(input?.series) ? { series: input.series } : {}),
     difficulty: n(input?.difficulty, 0, 2, 1),
     capacity: n(input?.capacity, 2, 8, 8),
     bots: input?.bots !== false,
@@ -88,6 +109,8 @@ export const events = [
   "Turbo feet",
   "Dash frenzy",
   "Super jumps",
+  "Mega punch",
+  "Meteor shower",
 ];
 export const trails = ["Classic", "Bubblegum", "Aurora", "Sunburst", "Prism"];
 export function random(seed) {
@@ -115,7 +138,8 @@ export function mapFor(id, seed, options = {}) {
   const pole = (x, z, r, s) => poles.push({ x, z, r, s });
   const ball = (x, z, travel, speed) => balls.push({ x, z, travel, speed });
   const race = id < 2 || id === 7;
-  if (id === 1) {
+  if (id >= 8) arenaFloors(id, floor);
+  else if (id === 1) {
     // A chain of hairpins: long east/west paths connected by short landing pads.
     const mirror = rand() < 0.5 ? -1 : 1;
     floor(0, 2, 17, 14);
@@ -248,17 +272,52 @@ export function newMatch(id, seed, humans, count = COUNT, options = {}) {
         ...humans[i],
         id: i,
         bot: !humans[i],
-        x: map.race
-          ? [0, 2, -2, 4, -4, 6, -6, 0][i]
-          : (id === 6 ? 9 : 7) * Math.sin(angle),
-        z: map.race ? (i === 7 ? -2 : 0) : (id === 6 ? 9 : 7) * Math.cos(angle),
+        x:
+          id === 9
+            ? map.floors[i % 3].x
+            : id === 10
+              ? Math.round(Math.sin(angle) * 2) * 4.75
+              : map.race
+                ? [0, 2, -2, 4, -4, 6, -6, 0][i]
+                : (id === 6 ? 9 : 7) * Math.sin(angle),
+        z:
+          id === 9
+            ? Math.floor(i / 3) * 5 - 5
+            : id === 10
+              ? Math.round(Math.cos(angle) * 2) * 4.75
+              : map.race
+                ? i === 7
+                  ? -2
+                  : 0
+                : (id === 6 ? 9 : 7) * Math.cos(angle),
         y: 0,
         vx: 0,
         vy: 0,
         vz: 0,
         dir: 0,
         cp: 0,
-        support: 0,
+        support: id === 9 ? i % 3 : 0,
+        carry: -1,
+        heldBy: -1,
+        grip: 0,
+        escape: 0,
+        reach: 0,
+        swing: 0,
+        throws: 0,
+        hits: 0,
+        tags: 0,
+        power: 0,
+        hasDived: false,
+        dive: 0,
+        jet: 0,
+        spinX: 0,
+        spinZ: 0,
+        rollX: 0,
+        rollZ: 0,
+        impact: 0,
+        heat: 0,
+        impactTime: -10,
+        recover: 0,
         ground: true,
         grace: 0.11,
         buffer: 0,
@@ -295,6 +354,10 @@ export function newMatch(id, seed, humans, count = COUNT, options = {}) {
     map,
     state: {
       players,
+      ...arenaState(id, seed),
+      ...(map.settings.series
+        ? { tour: makeTour(id, seed, players.length, map.settings.series) }
+        : {}),
       t: -3,
       limit: map.settings.time || modes[id].time,
       settings: map.settings,
@@ -340,7 +403,7 @@ export function under(map, state, x, z) {
     (f, i) =>
       !(state.tiles[i] <= state.t) &&
       Math.abs(x - floorX(f, state.t)) <= f.w / 2 + 0.06 &&
-      Math.abs(z - f.z) <= f.d / 2 + 0.06,
+      Math.abs(z - floorZ(f, state.t)) <= f.d / 2 + 0.06,
   );
 }
 function beamDist(p, x, z, a) {
@@ -357,6 +420,19 @@ function driveBot(p, map, s) {
     jump = false,
     dash = false;
   const t = s.t;
+  if (
+    p.stun &&
+    p.stun < 0.22 &&
+    !p.cool &&
+    Math.sin(t * 3.6 + p.id) > 1.42 - p.skill
+  )
+    return { x: -Math.sign(p.vx), z: -Math.sign(p.vz), dash: true };
+  if (p.heldBy >= 0) {
+    const a = s.players[p.heldBy];
+    return {
+      jump: p.skill > 0.72 && a.grip < 0.82 && Math.floor(t * 60) % 10 === 0,
+    };
+  }
   if (map.race) {
     const f = map.floors[p.cp],
       next = map.floors[p.cp + 1],
@@ -377,23 +453,8 @@ function driveBot(p, map, s) {
       if (h.z - p.z > 0 && h.z - p.z < 2.25 && spikeHeight(h, t + 0.25) > 0.05)
         jump = true;
     dash = jump && p.skill > 0.83;
-  } else if (map.id === 5) {
-    const target = s.players
-      .filter((q) => q !== p && !q.out && q.y >= 0)
-      .sort((a, b) => len(a.x - p.x, a.z - p.z) - len(b.x - p.x, b.z - p.z))[0];
-    if (target) {
-      x = target.x - p.x;
-      z = target.z - p.z;
-      const d = len(x, z);
-      if (d < 2.9 && p.punch === 0 && Math.sin(t * 4 + p.id) < p.skill)
-        return { x: 0, z: 0, punch: true };
-      if (d > 3 && d < 5.5 && len(p.x, p.z) < 6 && Math.sin(t * 3 + p.id) > 0.8)
-        dash = true;
-      if (len(p.x, p.z) > 7) {
-        x = -p.x;
-        z = -p.z;
-      }
-    }
+  } else if (map.id === 5 || map.id >= 8) {
+    return botArena(p, map, s);
   } else if (map.id === 6) {
     const [tx, tz] = zoneAt(t);
     x = tx - p.x;
@@ -467,24 +528,19 @@ function driveBot(p, map, s) {
     if (len(ballX(h, t + 0.21) - p.x, h.z - p.z - p.vz * 0.22) < 1.6)
       jump = true;
   const k = p.skill / Math.max(len(x, z), 0.1);
-  return { x: x * k, z: z * k, jump, dash };
-}
-function strike(p, x, z, force = 13) {
-  if (p.safe) return;
-  if (p.shield) {
-    p.shield = false;
-    p.safe = 1.1;
-    return;
-  }
-  const k = force / Math.max(len(x, z), 0.1);
-  p.vx = x * k;
-  p.vz = z * k;
-  p.vy = 6;
-  p.stun = 0.27;
-  p.safe = 0.88;
-  p.ground = false;
-  p.burst = 0;
-  p.grace = 0;
+  return {
+    x: x * k,
+    z: z * k,
+    jump,
+    dash,
+    dive:
+      map.race &&
+      !p.ground &&
+      p.vy < 0 &&
+      p.y > 0.5 &&
+      p.skill > 0.79 &&
+      under(map, s, p.x, p.z) < 0,
+  };
 }
 // Hazards stay solid during damage immunity. Test the swept path in short
 // substeps and project each overlap back onto the nearest collision surface.
@@ -566,31 +622,39 @@ export function collide(
   }
 }
 export function ranking(map, s) {
+  if (s.tour?.finished) return s.tour.order.map((i) => s.players[i]);
   const val = (p) =>
     map.race
       ? p.finish
         ? 10000 - p.finish
         : p.best
-      : map.id === 5
-        ? p.out
+      : map.id === 9
+        ? p.kos * 1000 + p.hits - p.falls * 0.1
+        : stocked(map.id)
           ? p.out
-          : 1000 + p.lives * 100 + p.kos
-        : map.id === 3 || map.id === 6
-          ? p.score
-          : p.out || s.t + 1;
+            ? p.out
+            : 1000 + p.lives * 100 + p.kos * 3 + p.tags * 0.04 + p.hits * 0.001
+          : map.id === 3 || map.id === 6
+            ? p.score
+            : p.out || s.t + 1;
   return [...s.players].sort((a, b) => val(b) - val(a) || a.id - b.id);
 }
-export function step({ map, state: s }, inputs) {
+function simulate({ map, state: s }, inputs) {
   if (s.over) return;
   const dt = DT;
   s.t += dt;
   const t = s.t;
   if (t < 0) return;
-  const phase = Math.floor((t - 7) / 13);
-  s.chaos =
-    map.settings.chaos && phase >= 0 && (t - 7) % 13 < 6
-      ? s.order[phase % 4]
-      : -1;
+  tickDirector(map, s, strike);
+  if (map.id === 8) tickFuse(s, strike);
+  if (map.id === 10) {
+    const f = lavaPhase(s);
+    s.tiles = {};
+    if (f.hot)
+      map.floors.forEach((_, i) => {
+        if (!islandSafe(s.seed, i, f.wave)) s.tiles[i] = t;
+      });
+  }
   if (map.id === 4) s.radius = 12.5 - 8.1 * clamp(t / s.limit, 0, 1);
   for (const p of s.players) {
     if (p.out || p.finish) continue;
@@ -607,30 +671,59 @@ export function step({ map, state: s }, inputs) {
       "grace",
       "buffer",
       "punch",
+      "recover",
       "pulse",
+      "power",
+      "jet",
+      "dive",
+      "reach",
+      "swing",
+      "grip",
     ])
       p[key] = Math.max(p[key] - dt, 0);
+    if (t - p.impactTime > 4) p.heat = Math.max(0, p.heat - 13 * dt);
+    tumble(p, dt);
+    if ((x || z) && !p.stun) p.dir = Math.atan2(x, z);
+    if (combat(map.id)) {
+      const held = p.heldBy >= 0;
+      grapple(s, p, input);
+      if (held) continue;
+    }
+    if (input.dash && p.stun && !p.cool) p.recover = 0.14;
     if (
-      input.punch &&
-      !p.stun &&
-      !p.punch &&
-      p.y >= 0 &&
-      (map.id === 5 || map.id === 6)
+      p.recover &&
+      !p.cool &&
+      p.stun > 0 &&
+      p.stun < 0.245 &&
+      p.y > 0 &&
+      p.heldBy < 0
     ) {
-      p.punch = 3.4;
-      p.pulse = 0.26;
-      for (const q of s.players) {
-        if (q === p || q.out || q.safe || q.y < 0 || Math.abs(p.y - q.y) > 1.4)
-          continue;
-        const x = q.x - p.x,
-          z = q.z - p.z;
-        if (len(x, z) < 3.1) {
-          strike(q, x, z, 22);
-          q.stun = 0.34;
-          q.hitBy = p.id;
-          q.hitAt = t;
-        }
-      }
+      p.recover = 0;
+      p.stun = 0;
+      p.vy = 5.2;
+      p.cool = 2.35;
+      p.burst = 0.09;
+      p.vx = (x * 9) / n;
+      p.vz = (z * 9) / n;
+      p.spinX = p.spinZ = 0;
+      burst(s, "save", p.x, p.z, p.id);
+    }
+    if (
+      input.dive &&
+      !p.ground &&
+      !p.grace &&
+      !p.hasDived &&
+      !p.stun &&
+      p.y > -0.48 &&
+      p.carry === -1
+    ) {
+      p.hasDived = true;
+      p.dive = 0.32;
+      p.vy = Math.max(p.vy * 0.24, 2.65);
+      p.vx = 16 * Math.sin(p.dir);
+      p.vz = 16 * Math.cos(p.dir);
+      p.burst = 0.19;
+      burst(s, "dive", p.x, p.z, p.id);
     }
     if (input.jump) p.buffer = 0.14;
     if (p.buffer && p.grace && !p.stun) {
@@ -641,24 +734,34 @@ export function step({ map, state: s }, inputs) {
     }
     if (!p.stun && p.y > -0.6) {
       if (x || z) p.dir = Math.atan2(x, z);
-      if (input.dash && !p.cool) {
-        p.cool = s.chaos === 2 ? 0.64 : 2.35;
+      if (input.dash && !p.cool && !p.dive && p.carry < 0) {
+        p.cool = s.chaos === 2 || p.jet ? 0.64 : 2.35;
         p.burst = 0.15;
         p.vx = 22 * Math.sin(p.dir);
         p.vz = 22 * Math.cos(p.dir);
       }
       if (!p.burst) {
-        const speed = p.boost ? 14 : s.chaos === 1 ? 11.5 : 8.7,
-          k = p.ground ? (map.id === 7 ? 0.085 : 0.29) : 0.12;
+        const speed =
+            p.carry >= 0
+              ? 5.2
+              : p.boost
+                ? 14
+                : s.fuse?.owner === p.id
+                  ? 10.8
+                  : s.chaos === 1
+                    ? 11.5
+                    : 8.7,
+          k = p.ground ? (map.id === 7 ? 0.085 : 0.36) : p.dive ? 0.04 : 0.14;
         p.vx += ((x * speed) / n - p.vx) * k;
         p.vz += ((z * speed) / n - p.vz) * k;
       }
     }
     const ox = p.x,
       oz = p.z;
-    if (map.id === 7 && p.ground) {
+    if ((map.id === 7 || map.id === 9) && p.ground) {
       const f = map.floors[p.support];
       p.x += floorX(f, t) - floorX(f, t - dt);
+      p.z += floorZ(f, t) - floorZ(f, t - dt);
     }
     p.x += p.vx * dt;
     p.z += p.vz * dt;
@@ -666,9 +769,59 @@ export function step({ map, state: s }, inputs) {
     p.vy -= dt * (s.chaos === 0 ? 17 : 30);
     p.y += p.vy * dt;
     collide(map, p, t, ox, oz, prev);
+    if (map.id === 8) {
+      for (const axis of ["x", "z"]) {
+        if (Math.abs(p[axis]) <= 11.34) continue;
+        const direction = Math.sign(p[axis]);
+        p[axis] = direction * 11.34;
+        p["v" + axis] =
+          -direction * Math.max(6, Math.abs(p["v" + axis]) * 0.82);
+        if (p.stun || p.burst) {
+          p.stun = 0.09;
+          p.burst = 0;
+          burst(s, "bank", p.x, p.z, p.id);
+        }
+      }
+    }
+    if (map.id === 9) {
+      const gate = gateAt(s);
+      if (
+        Math.abs(p.x - map.floors[gate.lane].x) < 3.68 &&
+        Math.abs(p.z - gate.z) < 0.88 &&
+        p.y < 1.02 &&
+        p.y >= -0.08
+      ) {
+        p.z = gate.z - 0.89;
+        strike(p, 0.15, -1, 16);
+      }
+    }
+    for (const item of s.boxes) {
+      if (
+        item.ready > t ||
+        p.y > 1.7 ||
+        p.y < -0.1 ||
+        len(p.x - item.x, p.z - item.z) > 1.38
+      )
+        continue;
+      if (item.kind === 0) p.shield = true;
+      if (item.kind === 1) p.power = 8;
+      if (item.kind === 2) {
+        p.jet = 8;
+        p.cool = 0;
+      }
+      burst(s, "bonus", item.x, item.z, p.id, item.kind);
+      item.ready = t + 9;
+      item.kind = (item.kind + 1) % 3;
+    }
     const idx = under(map, s, p.x, p.z);
     p.ground = idx >= 0 && p.y <= 0 && prev >= -0.001;
     if (p.ground) {
+      p.support = idx;
+      p.hasDived = false;
+      if (p.dive > 0) {
+        burst(s, "land", p.x, p.z, p.id);
+        p.dive = 0;
+      }
       p.y = p.vy = 0;
       p.grace = 0.1;
       if (map.race) {
@@ -699,26 +852,41 @@ export function step({ map, state: s }, inputs) {
         p.boost = 0.58;
     }
     if (p.y >= 0) p.best = Math.max(p.best, p.z);
-    if (p.y < -5) {
+    if (p.y < (map.id === 10 ? -1.85 : -5)) {
       p.falls++;
-      if (map.id === 5) {
-        p.lives--;
-        if (p.hitBy >= 0 && t - p.hitAt <= 3) s.players[p.hitBy].kos++;
-        p.hitBy = -1;
+      if (stocked(map.id)) p.lives--;
+      if (p.hitBy >= 0 && t - p.hitAt <= 3) {
+        s.players[p.hitBy].kos++;
+        burst(s, "ko", p.x, p.z, p.hitBy, p.id);
       }
-      if (map.id === 2 || map.id === 4 || (map.id === 5 && !p.lives)) {
+      p.hitBy = -1;
+      p.heat = p.recover = 0;
+      if (map.id === 2 || map.id === 4 || (stocked(map.id) && p.lives <= 0)) {
         p.out = t;
         continue;
       }
-      const f = map.floors[p.cp];
+      let f = map.floors[p.cp];
+      if (map.id === 9) f = map.floors[(p.falls + p.id) % 3];
+      if (map.id === 10) {
+        const wave = lavaPhase(s).wave;
+        const safe = map.floors.filter((_, i) => islandSafe(s.seed, i, wave));
+        f = safe[(p.id + p.falls) % safe.length];
+      }
       Object.assign(p, {
         x: floorX(f, t),
-        z: map.race ? f.z - f.d / 2 + 2 : 0,
+        z: map.race ? f.z - f.d / 2 + 2 : floorZ(f, t),
+        support: map.floors.indexOf(f),
+        hasDived: false,
+        dive: 0,
+        rollX: 0,
+        rollZ: 0,
+        spinX: 0,
+        spinZ: 0,
         y: 1.4,
         vx: 0,
         vy: 0,
         vz: 0,
-        safe: 1.1,
+        safe: map.id === 9 ? 1.9 : 1.1,
         boost: 0,
         stun: 0,
         burst: 0,
@@ -742,11 +910,14 @@ export function step({ map, state: s }, inputs) {
         }
       }
   }
+  carryPose(s);
   // Soft player contacts. Dashing pushes rivals while ordinary contact separates them gently.
   for (let a of s.players)
     for (let b of s.players) {
       if (
         a.id >= b.id ||
+        a.heldBy >= 0 ||
+        b.heldBy >= 0 ||
         a.out ||
         b.out ||
         a.finish ||
@@ -761,13 +932,9 @@ export function step({ map, state: s }, inputs) {
         d = len(dx, dz);
       if (d > 0.86 || !d) continue;
       if (a.burst && !b.burst && !b.safe) {
-        strike(b, dx, dz, map.id === 5 ? 21 : 13);
-        b.hitBy = a.id;
-        b.hitAt = t;
+        attack(s, a, b, dx, dz, combat(map.id) ? 21 : 13);
       } else if (b.burst && !a.burst && !a.safe) {
-        strike(a, -dx, -dz, map.id === 5 ? 21 : 13);
-        a.hitBy = b.id;
-        a.hitAt = t;
+        attack(s, b, a, -dx, -dz, combat(map.id) ? 21 : 13);
       } else {
         const r = ((0.86 - d) * 0.28) / d;
         a.x -= dx * r;
@@ -780,21 +947,134 @@ export function step({ map, state: s }, inputs) {
   for (const p of s.players)
     if (!p.out && !p.finish) collide(map, p, t, p.x, p.z, p.y, 0);
   const humans = s.players.filter((p) => !p.bot);
-  const survival = map.id === 2 || map.id === 4 || map.id === 5;
+  const survival = map.id === 2 || map.id === 4 || stocked(map.id);
   s.over =
     t >= s.limit ||
-    (map.race && humans.length > 0 && humans.every((p) => p.finish)) ||
+    (map.race && humans.length > 0 && humans.every((p) => p.finish || p.out)) ||
     (survival && s.players.filter((p) => !p.out).length <= 1);
-  // Simulate remaining bots without making eliminated players watch the whole round.
+}
+
+export function makeTour(first, seed, size, length) {
+  const rand = random(seed + 11),
+    route = [first];
+  const choose = (choices) => {
+    const remaining = choices.filter((i) => !route.includes(i));
+    route.push(remaining[Math.floor(rand() * remaining.length)]);
+  };
+  if (length === 5) {
+    choose([0, 1, 7]);
+    choose([8, 10]);
+    choose([3, 6]);
+    choose([5, 9]);
+  } else {
+    choose([3, 6, 9]);
+    choose([5, 8, 10]);
+  }
+  return {
+    route,
+    round: 0,
+    cut: [],
+    points: Array(size).fill(0),
+    order: [],
+    history: [],
+    pause: 0,
+    finished: false,
+  };
+}
+function nextRound(game) {
+  const { state: s } = game,
+    tour = s.tour;
+  tour.round++;
+  const players = s.players.map(({ skin, name, trail, hat }) => ({
+    skin,
+    name,
+    trail,
+    hat,
+  }));
+  const next = newMatch(
+    tour.route[tour.round],
+    s.seed,
+    players,
+    players.length,
+    s.settings,
+  );
+  next.state.tour = tour;
+  next.state.players.forEach((p, i) => {
+    p.bot = s.players[i].bot;
+    if (tour.cut.includes(i)) {
+      p.out = 0.001;
+      p.lives = 0;
+      p.cut = true;
+    }
+  });
+  Object.assign(s, next.state);
+  game.map = next.map;
+}
+function scoreRound(game) {
+  const s = game.state,
+    tour = s.tour;
+  const round = ranking(game.map, s).filter((p) => !p.cut);
+  const final = tour.round === tour.route.length - 1;
+  const knockout = tour.route.length === 3;
+  const gain = Array(s.players.length).fill(0);
+  round.forEach((p, i) => {
+    gain[p.id] =
+      (game.map.race && !p.finish ? 0 : [12, 9, 7, 5, 4, 3, 2, 1][i]) *
+      (final ? 2 : 1);
+    tour.points[p.id] += gain[p.id];
+  });
+  tour.history.push({
+    stage: s.stage,
+    time: s.t,
+    gain,
+    results: s.players.map((p) => ({
+      finish: p.finish,
+      score: p.score,
+      kos: p.kos,
+      tags: p.tags,
+      throws: p.throws,
+      out: p.out,
+      cut: !!p.cut,
+      place: round.indexOf(p) + 1,
+    })),
+  });
+  const sorted = round.map((p) => p.id);
+  if (!knockout) sorted.sort((a, b) => tour.points[b] - tour.points[a]);
+  tour.order = [...sorted, ...tour.cut];
+  if (final) {
+    tour.finished = true;
+    return;
+  }
+  if (knockout) {
+    const keep = Math.max(
+      2,
+      Math.ceil(round.length * (tour.round === 0 ? 0.75 : 0.6)),
+    );
+    tour.cut = [...sorted.slice(keep), ...tour.cut];
+  }
+  s.over = false;
+  tour.pause = 5;
+}
+export function step(game, inputs) {
+  const s = game.state;
+  if (s.over) return;
+  const tour = s.tour;
+  if (tour?.pause > 0) {
+    tour.pause = Math.max(0, tour.pause - DT);
+    if (!tour.pause) nextRound(game);
+    return;
+  }
+  simulate(game, inputs);
+  // Bound the work in each server tick, even when nobody can act.
+  // An active human in either viewport or on any socket always gets real time.
   if (
     !s.over &&
-    survival &&
-    humans.length &&
-    humans.every((p) => p.out) &&
-    !s.resolving
+    !game.map.race &&
+    s.players.some((p) => !p.bot) &&
+    s.players.every((p) => p.bot || p.out)
   ) {
-    s.resolving = true;
-    while (!s.over) step({ map, state: s }, []);
-    delete s.resolving;
+    const speed = game.map.id === 2 && !tour ? 32 : 8;
+    for (let i = 1; i < speed && !s.over; i++) simulate(game, []);
   }
+  if (tour && s.over) scoreRound(game);
 }

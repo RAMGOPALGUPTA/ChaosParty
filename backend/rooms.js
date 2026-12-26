@@ -39,17 +39,25 @@ function start(room, now) {
 function advance(r, now) {
   const g = r.game;
   if (!g || g.state.over) return;
-  const game = { state: g.state, map: mapFor(r.mode, g.seed, r.settings) };
-  const steps = Math.min(36, Math.floor((now - g.at) / (DT * 1000)));
+  const game = {
+    state: g.state,
+    map: mapFor(g.state.stage ?? r.mode, g.seed, r.settings),
+  };
+  // Carry sub-tick time in integer milliseconds multiplied by the tick rate.
+  // Equal timestamps must never advance twice due to floating-point rounding.
+  const elapsed =
+    Math.max(0, now - g.at) * Math.round(1 / DT) + (g.fraction || 0);
+  const steps = Math.min(36, Math.floor(elapsed / 1000));
+  g.fraction = elapsed % 1000;
   const inputs = r.slots.map((c, i) => {
     game.state.players[i].bot = !!c.left || now - c.seen > 3200;
     return now - c.seen > 550 ? {} : c.input;
   });
   for (let j = 0; j < steps && !g.state.over; j++) {
     step(game, inputs);
-    for (let i of inputs) i.jump = i.dash = i.punch = false;
+    for (let i of inputs) i.jump = i.dash = i.punch = i.grab = i.dive = false;
   }
-  g.at = steps === 36 ? now : g.at + Math.max(0, steps) * DT * 1000;
+  g.at = Math.max(g.at, now);
 }
 function roomInfo(r, i, now) {
   return {
@@ -121,6 +129,8 @@ export async function dispatch(db, msg, now = Date.now()) {
     if (!row || row.touched < now - 900000)
       return fail("Room expired or not found.");
     const r = JSON.parse(row.body);
+    if (r.game && !r.game.state.director)
+      return fail("The game was updated. Please create a fresh room.");
     if (!r.game) r.slots = r.slots.filter((c) => now - c.seen < 35000);
     if (entering) {
       if (r.game) return fail("Match in progress.");
@@ -177,6 +187,8 @@ export async function dispatch(db, msg, now = Date.now()) {
           jump: c.input.jump || a.jump === true,
           dash: c.input.dash || a.dash === true,
           punch: c.input.punch || a.punch === true,
+          grab: c.input.grab || a.grab === true,
+          dive: c.input.dive || a.dive === true,
         };
         response = {
           type: r.game.state.over ? "end" : "frame",

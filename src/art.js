@@ -374,6 +374,7 @@ export function chibi(root, index, low = false, hat = 0) {
       breath = Math.sin(t * 2.8);
     torso.position.y = 0.028 * breath + 0.075 * Math.abs(stride);
     torso.rotation.x = hit ? -0.36 : running * -0.116;
+    head.rotation.x = 0;
     head.rotation.z =
       (lobby ? 0.058 : 0.02) * Math.sin(t * 1.6) + stride * 0.05;
     head.rotation.y = lobby ? 0.1 * Math.sin(t * 1.4) : 0;
@@ -390,7 +391,92 @@ export function chibi(root, index, low = false, hat = 0) {
           Math.min(1, ((t % 9) - 7) * 4, (9 - (t % 9)) * 4);
     }
   }
-  return { g, pose, head };
+  // Joint angles retain momentum independently of the root capsule. Limit each
+  // hinge to its natural range, then drive it back towards the running pose.
+  const joints = [...arms, ...feet, head].map((node, i) => ({
+    node,
+    x: 0,
+    v: 0,
+    side: i % 2 ? 1 : -1,
+  }));
+  let impact = 0,
+    stretch = 0,
+    prevGround = true,
+    lean = 0,
+    yaw = Math.PI;
+  const body = group(g, 0, 1, 0),
+    pivot = group(body, 0, -1, 0);
+  pivot.add(torso, ...feet);
+  function animate(p, t, dt) {
+    if (impact !== p.impact) {
+      impact = p.impact;
+      joints.forEach((j, i) => {
+        j.v =
+          (i === 4 ? 0.32 : 1) *
+          (p.spinX * 1.5 + j.side * p.spinZ + 8 * j.side);
+      });
+    }
+    const alive = p.heldBy < 0 && p.carry < 0 && !p.stun;
+    if (!prevGround && p.ground) stretch = 0.26;
+    prevGround = p.ground;
+    stretch *= Math.exp(-dt * 13);
+    const air = p.ground ? 0 : Math.min(0.12, Math.abs(p.vy) * 0.011);
+    const sq = stretch - air;
+    body.scale.set(1 + sq * 0.42, 1 - sq, 1 + sq * 0.42);
+    body.position.y = 1 - sq;
+    lean +=
+      ((p.heldBy >= 0 ? 1.39 : p.dive > 0 ? 1.28 : p.burst ? 0.56 : 0) - lean) *
+      Math.min(1, dt * 23);
+    body.rotation.x = lean;
+    body.rotation.z = p.heldBy >= 0 ? 0.2 * Math.sin(t * 25) : 0;
+    const angle = Math.PI - p.dir;
+    yaw +=
+      Math.atan2(Math.sin(angle - yaw), Math.cos(angle - yaw)) *
+      Math.min(1, dt * 23);
+    g.rotation.y = yaw;
+    g.rotation.x = -p.rollX;
+    g.rotation.z = p.rollZ;
+    // Rotate around the centre of mass so thrown players cannot pivot through the floor.
+    g.position.y = p.y + 0.592 * (1 - Math.cos(p.rollX) * Math.cos(p.rollZ));
+    for (const j of joints) {
+      for (let left = dt; left > 0; left -= 1 / 90) {
+        const h = Math.min(left, 1 / 90);
+        j.v +=
+          (-j.x * (alive ? 135 : 45) -
+            j.v * (alive ? 17 : 4) +
+            Math.sin(j.x) * -8) *
+          h;
+        j.x += j.v * h;
+        if (Math.abs(j.x) > 1.54) {
+          j.x = Math.sign(j.x) * 1.54;
+          j.v *= -0.33;
+        }
+      }
+      j.node.rotation.x += (j.node === head ? 0.33 : 1) * j.x;
+    }
+    for (let i = 0; i < 2; i++) {
+      const arm = arms[i];
+      if (p.carry >= 0) {
+        arm.rotation.x = -2.54;
+        arm.rotation.z = i ? 0.26 : -0.26;
+      } else if (p.pulse || p.swing) {
+        arm.rotation.x = -1.78;
+        arm.rotation.z = (i ? 1 : -1) * 0.86;
+      } else if (p.dive) {
+        arm.rotation.z = 0;
+        arm.rotation.x = -2.86;
+      } else if (p.heldBy >= 0) {
+        arm.rotation.x = Math.sin(t * 25 + i * 3) * 1.1;
+        feet[i].rotation.x = arm.rotation.x;
+      }
+      arm.scale.setScalar((p.pulse ? 1.44 : 1) * (p.power ? 1.27 : 1));
+    }
+    if (p.stun) {
+      eyes[0].rotation.z = -0.8;
+      eyes[1].rotation.z = 0.8;
+    } else eyes[0].rotation.z = eyes[1].rotation.z = 0;
+  }
+  return { g, pose, head, animate };
 }
 export function plinth(root) {
   const g = group(root);

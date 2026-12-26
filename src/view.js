@@ -1,3 +1,4 @@
+import { stageEffects, stageFloor } from "./stages.js";
 import { Software } from "./software.js";
 import * as T from "three";
 import {
@@ -50,6 +51,9 @@ const inks = [
 const yellow = "#ffbd00",
   pink = "#ff1877",
   white = "#fffefa";
+const reducedMotion =
+  typeof matchMedia !== "undefined" &&
+  matchMedia("(prefers-reduced-motion: reduce)").matches;
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(48, 1, 0.06, 220);
 const canvas = document.querySelector("canvas");
@@ -122,6 +126,7 @@ function platform(parent, f, i, map) {
     g = group(parent, x, 0, -z);
   const c = map.id === 0 && i % 3 === 2 ? "#43d4ee" : colors[map.id],
     base = inks[map.id];
+  if (map.id >= 8) return stageFloor(g, f, i);
   if (kind === "disc") {
     cyl(g, base, 0, -0.83, 0, 12.5, 1.24, 80, 11.55);
     cyl(g, c, 0, -0.14, 0, 12.5, 0.28, 80);
@@ -611,7 +616,7 @@ export function course(map) {
     medal(world, "#ffca00", p.x, 1, -p.z, 0.54),
   );
   map.pads.forEach((p) => pad(world, p));
-  scenery(world, map);
+  if (map.id < 8) scenery(world, map);
   const marker = group(world);
   shape(
     marker,
@@ -681,6 +686,9 @@ export function course(map) {
     particles.push(o);
   }
   arena = {
+    custom: stageEffects(world, map, tiles),
+    serial: 0,
+    shake: 0,
     map,
     tiles,
     poles,
@@ -713,6 +721,34 @@ function update(s, dt) {
       renderer.maxPixels = 310000;
   }
   const t = Math.max(0, s.t);
+  arena.custom(s, t);
+  arena.shake *= Math.exp(-dt * 17);
+  for (const e of s.vfx) {
+    if (e.n <= arena.serial) continue;
+    arena.serial = e.n;
+    const heavy = ["throw", "smack", "blast", "ko"].includes(e.kind);
+    const tint = heavy ? [pink, yellow, white] : ["#6cffff", "#81feba", white];
+    for (let j = 0; j < (heavy ? 17 : 7); j++) {
+      const o = particles[arena.next++ % particles.length],
+        a = j * 2.4,
+        r = 2 + Math.random() * (heavy ? 8 : 3);
+      o.visible = true;
+      o.material = mat(tint[j % 3]);
+      o.scale.setScalar(heavy ? 1.83 : 1.3);
+      o.position.set(e.x, e.y, -e.z);
+      o.userData.speed = [
+        r * Math.sin(a),
+        2 + Math.random() * 5,
+        r * Math.cos(a),
+      ];
+    }
+    if (
+      !reducedMotion &&
+      heavy &&
+      arena.local.some((i) => i === e.actor || i === e.target)
+    )
+      arena.shake = 0.23;
+  }
   arena.spikes.forEach((o, i) => {
     const height = spikeHeight(map.spikes[i], t);
     o.visible = height > 0.005;
@@ -766,7 +802,15 @@ function update(s, dt) {
     m.shield.visible = !!p.shield && m.g.visible;
     m.shield.position.set(p.x, p.y + 0.93 + 0.29 * Math.sin(t * 5), -p.z);
     m.shield.rotation.z = 0.25 * Math.sin(t * 4);
-    const k = Math.min(1, dt * 21);
+    if (p.heat > 0) {
+      const ring = (m.heat ??= hoop(world, "#ff6154", 0, 0, 0, 0.81, 0.046));
+      ring.visible = m.g.visible;
+      ring.material = mat(
+        p.heat >= 70 ? "#ff194b" : p.heat >= 40 ? "#ff6e27" : "#ffb022",
+      );
+      ring.position.set(p.x, p.y + 0.1, -p.z);
+      ring.scale.setScalar(0.85 + p.heat * 0.004 + 0.06 * Math.sin(t * 10));
+    } else if (m.heat) m.heat.visible = false;
     // Never blend only the actor across a solid obstacle. All meshes share the same time.
     m.g.position.set(p.x, p.y, -p.z);
     m.pulse.visible = p.pulse > 0 && m.g.visible;
@@ -777,15 +821,13 @@ function update(s, dt) {
     m.g.scale.setScalar(0.592);
     m.shade.position.set(m.g.position.x, 0.089, m.g.position.z);
     m.shade.visible = m.g.visible && p.y >= 0 && under(map, s, p.x, p.z) >= 0;
-    let delta = Math.PI - p.dir - m.g.rotation.y;
-    m.g.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * k;
-    m.g.rotation.z = p.stun ? Math.sin(p.stun * 17) * 0.43 : 0;
     m.pose(
       t + p.id,
       Math.min(1, Math.hypot(p.vx, p.vz) / 7),
       !p.ground,
       !!p.stun,
     );
+    m.animate(p, t, dt);
     if (
       !p.out &&
       !p.finish &&
@@ -800,6 +842,7 @@ function update(s, dt) {
         list = palettes[p.trail];
       o.visible = true;
       o.material = mat(list[arena.next % list.length]);
+      o.userData.speed = null;
       o.scale.setScalar(1.45);
       o.position.set(p.x + Math.random() - 0.5, p.y + 0.38, -p.z);
     }
@@ -807,7 +850,13 @@ function update(s, dt) {
   for (let o of particles)
     if (o.visible) {
       o.scale.multiplyScalar(Math.exp(-dt * 5));
-      o.position.y += dt * 1.2;
+      const v = o.userData.speed;
+      if (v) {
+        o.position.x += dt * v[0];
+        o.position.y += dt * v[1];
+        o.position.z += dt * v[2];
+        v[1] -= 18 * dt;
+      } else o.position.y += dt * 1.2;
       o.rotation.x += dt * 8;
       if (o.scale.x < 0.19) o.visible = false;
     }
@@ -839,6 +888,7 @@ export function draw(time, dt, state, ids) {
     renderer.render(scene, camera);
     return;
   }
+  arena.local = ids;
   update(state, dt);
   const split = ids.length === 2,
     vertical = w / h >= 1;
@@ -849,7 +899,9 @@ export function draw(time, dt, state, ids) {
     const mine = state.players[id];
     const p =
       mine.out || mine.finish
-        ? state.players.find((q) => !q.bot && !q.out && !q.finish) || mine
+        ? state.players.find((q) => !q.bot && !q.out && !q.finish) ||
+          state.players.find((q) => !q.out && !q.finish) ||
+          mine
         : mine;
     const m = arena.players[p.id].g;
     let x = m.position.x,
@@ -864,25 +916,49 @@ export function draw(time, dt, state, ids) {
     );
     arena.marker.rotation.x = race ? -0.4 : -0.77;
     camera.aspect = W / H;
-    camera.fov = race ? 59 : 55;
+    const intro = reducedMotion ? 0 : clamp((-state.t - 0.28) / 2.72, 0, 1);
+    camera.fov =
+      (race ? 59 : 55) +
+      intro * 7 +
+      (reducedMotion ? 0 : p.dive ? 5 : p.burst ? 3 : 0);
     const cam = (arena.cameras[i] ??= new T.Vector3(x, y, z));
     cam.lerp(new T.Vector3(x, y, z), Math.min(1, dt * 11));
     if (race) {
       camera.position.set(
-        cam.x,
-        5.05 + cam.y * 0.62,
+        cam.x + intro * 3.6,
+        intro * 4 + 5.05 + cam.y * 0.62,
         cam.z + (W / H < 0.85 ? 8.6 : 7.32),
       );
       camera.lookAt(cam.x, 0.74 + cam.y * 0.44, cam.z - 3.65);
     } else {
       const dist =
         (W / H < 0.9 ? 20 : 15.6) *
-        (arena.map.id === 6 ? 1.42 : arena.map.id === 5 ? 1.24 : 1);
+        (arena.map.id >= 8
+          ? 1.38
+          : arena.map.id === 6
+            ? 1.42
+            : arena.map.id === 5
+              ? 1.24
+              : 1);
       const follow =
-        arena.map.id === 6 ? 0.31 : arena.map.id === 5 ? 0.43 : 0.78;
-      camera.position.set(cam.x * follow, dist, cam.z * follow + dist * 0.68);
+        arena.map.id >= 8
+          ? W / H < 0.85
+            ? 0.69
+            : 0.4
+          : arena.map.id === 6
+            ? 0.31
+            : arena.map.id === 5
+              ? 0.43
+              : 0.78;
+      camera.position.set(
+        cam.x * follow + intro * 6,
+        dist + intro * 4,
+        cam.z * follow + dist * 0.68,
+      );
       camera.lookAt(cam.x * follow, 0, cam.z * follow);
     }
+    camera.position.x += Math.sin(time * 61) * arena.shake;
+    camera.position.y += Math.sin(time * 47) * arena.shake;
     camera.updateProjectionMatrix();
     const left = vertical ? W * i : 0,
       bottom = vertical ? 0 : (ids.length - i - 1) * H;

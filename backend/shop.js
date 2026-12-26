@@ -4,6 +4,7 @@ export function environment(env) {
   if (/^rzp_test_/.test(env.RAZORPAY_KEY_ID)) return "test";
   if (
     env.ALLOW_LIVE_PAYMENTS === "true" &&
+    env.MERCHANT_APPROVAL === "confirmed" &&
     /^rzp_live_/.test(env.RAZORPAY_KEY_ID)
   )
     return "live";

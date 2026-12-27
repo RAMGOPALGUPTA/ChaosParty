@@ -16,7 +16,10 @@ export const user = {
   wins: 0,
   games: 0,
   stars: 0,
-  mode: 9,
+  mode: 11,
+  sfx: true,
+  music: 0.5,
+  blur: true,
   victories: [],
   throws: 0,
   kos: 0,
@@ -72,22 +75,21 @@ export function results(map, state, p, place) {
   today();
   const done = !map.race || !!p.finish;
   const win = done && place === 1;
-  const xp = done ? 35 + (8 - place) * 7 + p.score * 2 : 10;
-  const coins = done
-    ? 10 + (8 - place) * 2 + p.score + (win ? 20 : 0)
-    : p.score;
+  const loot = map.id >= 11 ? Math.min(18, Math.floor(p.score / 7)) : p.score;
+  const xp = done ? 35 + (8 - place) * 7 + loot * 2 : 10;
+  const coins = done ? 10 + (8 - place) * 2 + loot + (win ? 20 : 0) : loot;
   user.xp += xp;
   user.coins += coins;
   user.games++;
-  if (map.id === 3 || map.race) user.stars += p.score;
+  if (map.id === 3 || (map.race && map.id !== 11)) user.stars += p.score;
   if (done && ++user.completed % 3 === 0) user.extra++;
   if (win) user.wins++;
   if (done) user.quests[0]++;
-  if (map.id === 3 || map.race) user.quests[1] += p.score;
+  if (map.id === 3 || (map.race && map.id !== 11)) user.quests[1] += p.score;
   if (done && place <= 3) user.quests[2]++;
   const value = map.race
     ? p.finish
-    : [3, 6].includes(map.id)
+    : [3, 6, 12].includes(map.id)
       ? p.score
       : [5, 8, 9, 10].includes(map.id)
         ? p.kos
@@ -125,7 +127,7 @@ export function recordGame(map, s, id, place, daily = false) {
   const rounds = tour
     ? tour.history
         .map((h) => ({
-          map: { id: h.stage, race: [0, 1, 7].includes(h.stage) },
+          map: { id: h.stage, race: [0, 1, 7, 11].includes(h.stage) },
           t: h.time,
           p: h.results[id],
           place: h.results[id].place,

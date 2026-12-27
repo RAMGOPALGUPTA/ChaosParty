@@ -1,3 +1,6 @@
+import { rallyScene } from "./rallyView.js";
+import { center } from "./rally.js";
+import { sky, scatter, shadows, speedPass } from "./surface.js";
 import { stageEffects, stageFloor } from "./stages.js";
 import { Software } from "./software.js";
 import * as T from "three";
@@ -67,6 +70,13 @@ const renderer = context
   : new Software(canvas);
 renderer.setClearColor(0, 0);
 lighting(scene);
+const setSun = context ? shadows(renderer, scene) : null;
+let streak = null,
+  blurEnabled = true;
+export function motion(value) {
+  blurEnabled = value;
+}
+
 let world,
   hero,
   orbit = 0,
@@ -76,6 +86,8 @@ let world,
   drag = 0;
 function clear() {
   if (world) discard(world);
+  scene.background = scene.environment = null;
+  setSun?.(false);
   world = group(scene);
   arena = null;
   camera.clearViewOffset();
@@ -85,6 +97,7 @@ export function lobby(skin, hat = 0) {
   scene.fog = null;
   plinth(world);
   hero = chibi(world, skin, false, hat);
+  if (context && quality) scatter(hero.g);
   orbit = -0.26;
 }
 canvas.onpointerdown = (e) => {
@@ -602,7 +615,24 @@ export function course(map) {
     map.id === 1 ? "#ff865e" : map.id === 6 ? "#12093c" : "#abecff",
     map.id === 6 ? 0.009 : map.race ? 0.011 : 0.008,
   );
-  const tiles = map.floors.map((f, i) => platform(world, f, i, map));
+  if (map.rally) {
+    if (context && quality) {
+      scene.background = scene.environment = sky(map.night);
+      scene.backgroundIntensity = 1.05;
+    }
+    scene.fog = new T.FogExp2(
+      map.night ? "#633784" : "#ffbc8e",
+      map.night ? 0.015 : 0.012,
+    );
+  }
+  const tiles = map.rally
+    ? []
+    : map.floors.map((f, i) => platform(world, f, i, map));
+  if (context && quality)
+    for (const tile of tiles)
+      tile.traverse((o) => {
+        if (o.isMesh) o.receiveShadow = true;
+      });
   const poles = map.poles.map((h) => pinwheel(world, h));
   const balls = map.balls.map((p) => {
     const g = group(world, p.x, 0.78, -p.z);
@@ -687,6 +717,7 @@ export function course(map) {
   }
   arena = {
     custom: stageEffects(world, map, tiles),
+    road: map.rally ? rallyScene(world, map, !!(context && quality)) : null,
     serial: 0,
     shake: 0,
     map,
@@ -722,6 +753,7 @@ function update(s, dt) {
   }
   const t = Math.max(0, s.t);
   arena.custom(s, t);
+  arena.road?.(s, t, arena.local);
   arena.shake *= Math.exp(-dt * 17);
   for (const e of s.vfx) {
     if (e.n <= arena.serial) continue;
@@ -798,6 +830,10 @@ function update(s, dt) {
       pulse: hoop(world, "#fffc4f", 0, 0, 0, 1, 0.056),
       shield: hoop(world, "#ffdf00", 0, 0, 0, 0.839, 0.043),
     });
+    if (context && quality && !m.lit) {
+      scatter(m.g);
+      m.lit = true;
+    }
     m.g.visible = !p.out;
     m.shield.visible = !!p.shield && m.g.visible;
     m.shield.position.set(p.x, p.y + 0.93 + 0.29 * Math.sin(t * 5), -p.z);
@@ -828,6 +864,10 @@ function update(s, dt) {
       !!p.stun,
     );
     m.animate(p, t, dt);
+    if (map.rally && !p.stun) {
+      m.g.rotation.z -= p.vx * 0.017;
+      m.g.rotation.x -= p.draft * 0.135;
+    }
     if (
       !p.out &&
       !p.finish &&
@@ -907,7 +947,7 @@ export function draw(time, dt, state, ids) {
     let x = m.position.x,
       z = m.position.z,
       y = clamp(m.position.y, 0, 3);
-    const race = arena.map.race;
+    const race = arena.map.race || arena.map.rally;
     arena.marker.visible = m.visible && mine === p;
     arena.marker.position.set(
       x,
@@ -923,7 +963,21 @@ export function draw(time, dt, state, ids) {
       (reducedMotion ? 0 : p.dive ? 5 : p.burst ? 3 : 0);
     const cam = (arena.cameras[i] ??= new T.Vector3(x, y, z));
     cam.lerp(new T.Vector3(x, y, z), Math.min(1, dt * 11));
-    if (race) {
+    if (arena.map.rally) {
+      camera.fov += 7;
+      const range = W / H < 0.87 ? 11.2 : 8.5;
+      const road = center(arena.map, p.z + 12);
+      camera.position.set(
+        cam.x * 0.9 + center(arena.map, p.z) * 0.1 + intro * 4,
+        5.35 + intro * 4 + cam.y * 0.47,
+        cam.z + range,
+      );
+      camera.lookAt(
+        cam.x * 0.59 + road * 0.41,
+        1.05 + cam.y * 0.29,
+        cam.z - 7.8,
+      );
+    } else if (race) {
       camera.position.set(
         cam.x + intro * 3.6,
         intro * 4 + 5.05 + cam.y * 0.62,
@@ -964,7 +1018,23 @@ export function draw(time, dt, state, ids) {
       bottom = vertical ? 0 : (ids.length - i - 1) * H;
     renderer.setViewport(left, bottom, W, H);
     renderer.setScissor(left, bottom, W, H);
-    renderer.render(scene, camera);
+    setSun?.(!!quality, cam.x, cam.z);
+    if (
+      context &&
+      quality &&
+      !reducedMotion &&
+      blurEnabled &&
+      !split &&
+      (p.burst || p.boost || p.dive) &&
+      !p.out
+    ) {
+      streak ??= speedPass(renderer);
+      streak(
+        scene,
+        camera,
+        Math.min(1, p.burst * 5 + p.boost * 0.61 + p.dive * 2),
+      );
+    } else renderer.render(scene, camera);
   });
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, w, h);

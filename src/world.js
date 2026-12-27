@@ -1,3 +1,4 @@
+import { rallyMap, rallyPilot, rallyTick } from "./rally.js";
 import {
   arenaFloors,
   arenaState,
@@ -75,6 +76,20 @@ export const modes = [
     color: "#2580ec",
   },
   ...newModes,
+  {
+    name: "Canyon Rally",
+    type: "Endurance",
+    time: 210,
+    color: "#f85a12",
+    hint: "Steer through gold gates. Jump red bars. Take the green lane for a shield.",
+  },
+  {
+    name: "Midnight Rush",
+    type: "Score rally",
+    time: 150,
+    color: "#885aff",
+    hint: "Chain rings and bank points at arches. Crashes cost half your unbanked points.",
+  },
 ];
 export const ratings = [
   "Easy",
@@ -87,6 +102,8 @@ export const ratings = [
   "Hard",
   "Medium",
   "Hard",
+  "Hard",
+  "Medium",
   "Hard",
 ];
 export const levels = ["Easy", "Normal", "Hard"];
@@ -127,6 +144,7 @@ export function mapFor(id, seed, options = {}) {
     difficulty = settings.difficulty,
     pace = [0.76, 1, 1.24][difficulty],
     spikes = [];
+  if (id === 11 || id === 12) return rallyMap(id, seed, settings);
   const rand = random(seed),
     floors = [],
     pads = [],
@@ -269,6 +287,7 @@ export function newMatch(id, seed, humans, count = COUNT, options = {}) {
         ],
         skin: (i + seed) % roster.length,
         trail: 0,
+        ...(map.rally ? rallyPilot() : {}),
         ...humans[i],
         id: i,
         bot: !humans[i],
@@ -277,7 +296,7 @@ export function newMatch(id, seed, humans, count = COUNT, options = {}) {
             ? map.floors[i % 3].x
             : id === 10
               ? Math.round(Math.sin(angle) * 2) * 4.75
-              : map.race
+              : map.race || map.rally
                 ? [0, 2, -2, 4, -4, 6, -6, 0][i]
                 : (id === 6 ? 9 : 7) * Math.sin(angle),
         z:
@@ -285,7 +304,7 @@ export function newMatch(id, seed, humans, count = COUNT, options = {}) {
             ? Math.floor(i / 3) * 5 - 5
             : id === 10
               ? Math.round(Math.cos(angle) * 2) * 4.75
-              : map.race
+              : map.race || map.rally
                 ? i === 7
                   ? -2
                   : 0
@@ -398,6 +417,7 @@ export const zones = [
 export const zoneAt = (t) =>
   zones[Math.floor(Math.max(0, t) / 5) % zones.length];
 export function under(map, state, x, z) {
+  if (map.rally) return 0;
   if (map.id === 4) return len(x, z) <= state.radius ? 0 : -1;
   return map.floors.findIndex(
     (f, i) =>
@@ -624,19 +644,25 @@ export function collide(
 export function ranking(map, s) {
   if (s.tour?.finished) return s.tour.order.map((i) => s.players[i]);
   const val = (p) =>
-    map.race
-      ? p.finish
-        ? 10000 - p.finish
-        : p.best
-      : map.id === 9
-        ? p.kos * 1000 + p.hits - p.falls * 0.1
-        : stocked(map.id)
-          ? p.out
+    map.night
+      ? p.score * 10000 + p.best
+      : map.race
+        ? p.finish
+          ? 10000 - p.finish
+          : p.best
+        : map.id === 9
+          ? p.kos * 1000 + p.hits - p.falls * 0.1
+          : stocked(map.id)
             ? p.out
-            : 1000 + p.lives * 100 + p.kos * 3 + p.tags * 0.04 + p.hits * 0.001
-          : map.id === 3 || map.id === 6
-            ? p.score
-            : p.out || s.t + 1;
+              ? p.out
+              : 1000 +
+                p.lives * 100 +
+                p.kos * 3 +
+                p.tags * 0.04 +
+                p.hits * 0.001
+            : map.id === 3 || map.id === 6
+              ? p.score
+              : p.out || s.t + 1;
   return [...s.players].sort((a, b) => val(b) - val(a) || a.id - b.id);
 }
 function simulate({ map, state: s }, inputs) {
@@ -645,6 +671,7 @@ function simulate({ map, state: s }, inputs) {
   s.t += dt;
   const t = s.t;
   if (t < 0) return;
+  if (map.rally) return rallyTick(map, s, inputs, dt);
   tickDirector(map, s, strike);
   if (map.id === 8) tickFuse(s, strike);
   if (map.id === 10) {

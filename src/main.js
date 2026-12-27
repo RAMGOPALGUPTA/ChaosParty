@@ -2,7 +2,11 @@ import { theme, combat, stocked } from "./arenas.js";
 import { feedback } from "./feedback.js";
 import "./style.css";
 import { market } from "./market.js";
-import { lobby, course, draw, resolution } from "./view.js";
+import { dailyGhost } from "./ghost.js";
+import { rallyPanel } from "./ui.js";
+import { unlock, track, mix, cheer, tempo } from "./soundtrack.js";
+import { rallyHud } from "./rallyHud.js";
+import { motion, lobby, course, draw, resolution } from "./view.js";
 import {
   newMatch,
   mapFor,
@@ -64,7 +68,8 @@ import {
   roomPanel,
 } from "./ui.js";
 
-let dailyRun = false,
+let ghost = null,
+  dailyRun = false,
   clip = [],
   highlight = null,
   lastCapture = 0,
@@ -100,6 +105,7 @@ const refresh = () => serverInfo().then((v) => (info = v));
 const controlsHint = "WASD move · Space jump · Q dive · Shift dash";
 const close = () => {
   dialog.close();
+  mix(false);
   clearInputs();
   paused = false;
 };
@@ -113,8 +119,12 @@ const leave = () => {
   toHome();
 };
 function toHome() {
+  track("lobby");
+  mix(false);
+  tempo(false);
   close();
   match = null;
+  ghost = null;
   dailyRun = false;
   clip = [];
   highlight = null;
@@ -135,6 +145,9 @@ function launch(game, people) {
   ids = people;
   split = ids.length === 2;
   current = match.map.id;
+  track(match.map.race || match.map.rally ? "rally" : "arena");
+  mix(false);
+  tempo(false);
   clip = [];
   lastCapture = -10;
   replay = null;
@@ -142,7 +155,8 @@ function launch(game, people) {
   document.body.className = "playing " + theme[current];
   course(match.map);
   renderHud(split);
-  setupTouch(!split && touchDevice(), combat(current));
+  setupTouch(!split && touchDevice(), combat(current) || match.map.rally);
+  if (match.map.rally) $("#grab")?.remove();
   close();
   old = {};
   lag = 0;
@@ -152,6 +166,7 @@ function start(id, two = false, series = 0, isDaily = false) {
   dailyRun = isDaily;
   highlight = null;
   const gameSeed = isDaily ? dailySeed() : seed();
+  ghost = isDaily && id === 11 && !series ? dailyGhost(gameSeed) : null;
 
   online = false;
   const humans = [local()];
@@ -172,6 +187,7 @@ function start(id, two = false, series = 0, isDaily = false) {
 function pause() {
   if (!running() || dialog.open) return;
   paused = !online;
+  mix(true);
   clearInputs();
   panel(
     online ? "Match menu" : "Paused",
@@ -184,8 +200,10 @@ function pause() {
         ? "The online round continues while this menu is open."
         : split
           ? "P1 · WASD, Space, Shift, F, G. P2 · Arrows, Enter, Right Shift, period, comma."
-          : controlsHint +
-            (combat(current) ? " · F punch · G grab or throw" : "")) +
+          : match.map.rally
+            ? "A/D steer · W accelerate · S brake · Space jump · Shift boost · F zap"
+            : controlsHint +
+              (combat(current) ? " · F punch · G grab or throw" : "")) +
       "</p>" +
       btn("resume", "Resume", "solid gold") +
       (!online && !cup && !match.state.tour
@@ -309,6 +327,11 @@ function endRound() {
   const self = s.players[ids[0]],
     place = order.indexOf(self) + 1;
   const reward = recordGame(map, s, self.id, place, dailyRun);
+  if (reward.win || (map.rally && self.finish)) cheer();
+  tempo(false);
+  mix(true);
+  if (ghost?.finish(self.finish))
+    reward.badges.push("Daily ghost saved · " + self.finish.toFixed(2) + "s");
   const goal = nextMilestone();
   const goalCard = goal
     ? '<div class="nextgoal"><b>' +
@@ -372,6 +395,15 @@ function endRound() {
           : "cut";
     label = dailyRun ? "Beat your score" : "New tournament";
   }
+  if (ghost) {
+    next = "ghost";
+    label = "Race the ghost";
+    sub =
+      "Daily Canyon · " +
+      (self.finish ? self.finish.toFixed(2) + "s" : "Time limit");
+  }
+  if (map.rally && !s.tour)
+    sub += " · " + self.rings + " rings · Best chain " + self.maxChain;
   if (split)
     title =
       "P1 " +
@@ -391,19 +423,21 @@ function endRound() {
           : "Finalist"
       : cup?.round === 3
         ? cup.points[p.id] + " pts"
-        : map.race
-          ? p.finish
-            ? p.finish.toFixed(2) + "s"
-            : "DNF"
-          : map.id === 9
-            ? p.kos + " KO · " + p.hits + " hits"
-            : stocked(map.id)
-              ? p.kos + " KO · " + p.lives + " ♥"
-              : map.id === 6
-                ? p.score + " pts"
-                : map.id === 3
-                  ? p.score + " ★"
-                  : (p.out || s.t).toFixed(1) + "s";
+        : map.night
+          ? p.score + " pts"
+          : map.race
+            ? p.finish
+              ? p.finish.toFixed(2) + "s"
+              : "DNF"
+            : map.id === 9
+              ? p.kos + " KO · " + p.hits + " hits"
+              : stocked(map.id)
+                ? p.kos + " KO · " + p.lives + " ♥"
+                : map.id === 6
+                  ? p.score + " pts"
+                  : map.id === 3
+                    ? p.score + " ★"
+                    : (p.out || s.t).toFixed(1) + "s";
   const rows = list
     .map(
       (p, i) =>
@@ -486,45 +520,56 @@ function updateHud() {
       ? "Out"
       : q.finish
         ? "Finished"
-        : current === 9
-          ? q.kos + " KO · " + q.hits + " hits"
-          : stocked(current)
-            ? q.lives + " ♥ · " + q.kos + " KO"
-            : current === 6
-              ? q.score + " pts"
-              : current === 3
-                ? q.score + " ★"
-                : map.race
-                  ? ordinal(order.indexOf(q) + 1)
-                  : s.players.filter((x) => !x.out).length + " left";
+        : map.night
+          ? ordinal(order.indexOf(q) + 1) + " · " + q.score + " pts"
+          : current === 9
+            ? q.kos + " KO · " + q.hits + " hits"
+            : stocked(current)
+              ? q.lives + " ♥ · " + q.kos + " KO"
+              : current === 6
+                ? q.score + " pts"
+                : current === 3
+                  ? q.score + " ★"
+                  : map.race
+                    ? ordinal(order.indexOf(q) + 1)
+                    : s.players.filter((x) => !x.out).length + " left";
   textOf("#place", split ? "P1 · " + status(p) : status(p));
   textOf(
     "#stat",
-    map.race
-      ? Math.min(100, Math.floor((p.best / map.goal) * 100)) + "%"
-      : current === 6
-        ? "Zone moves in " + Math.ceil(5 - (Math.max(0, t) % 5)) + "s"
-        : m.name,
+    map.rally
+      ? map.night
+        ? "Rush"
+        : Math.min(100, Math.floor((p.best / map.goal) * 100)) + "%"
+      : map.race
+        ? Math.min(100, Math.floor((p.best / map.goal) * 100)) + "%"
+        : current === 6
+          ? "Zone moves in " + Math.ceil(5 - (Math.max(0, t) % 5)) + "s"
+          : m.name,
   );
   const dash = (q) =>
-    (combat(current)
-      ? (q.punch ? "Punch " + q.punch.toFixed(1) + "s" : "Punch ready") + " · "
-      : "") +
-    (q.carry >= 0
-      ? "Throw · "
-      : combat(current)
-        ? q.reach
-          ? "Grab " + q.reach.toFixed(1) + " · "
-          : "Grab ready · "
-        : "") +
-    (q.heat > 0 ? Math.ceil(q.heat) + "% heat · " : "") +
-    (q.power
-      ? "Power " + Math.ceil(q.power) + " · "
-      : q.jet
-        ? "Boost " + Math.ceil(q.jet) + " · "
-        : "") +
-    (q.shield ? "Shield · " : "") +
-    (q.cool ? "Dash " + q.cool.toFixed(1) + "s" : "Dash ready");
+    map.rally
+      ? (q.cool ? "Boost " + q.cool.toFixed(1) : "Boost ready") +
+        " · " +
+        (q.warning ? "Jump now!" : "Zap " + q.charge)
+      : (combat(current)
+          ? (q.punch ? "Punch " + q.punch.toFixed(1) + "s" : "Punch ready") +
+            " · "
+          : "") +
+        (q.carry >= 0
+          ? "Throw · "
+          : combat(current)
+            ? q.reach
+              ? "Grab " + q.reach.toFixed(1) + " · "
+              : "Grab ready · "
+            : "") +
+        (q.heat > 0 ? Math.ceil(q.heat) + "% heat · " : "") +
+        (q.power
+          ? "Power " + Math.ceil(q.power) + " · "
+          : q.jet
+            ? "Boost " + Math.ceil(q.jet) + " · "
+            : "") +
+        (q.shield ? "Shield · " : "") +
+        (q.cool ? "Dash " + q.cool.toFixed(1) + "s" : "Dash ready");
   textOf(".cool", split ? "" : dash(p));
   textOf(
     ".guide",
@@ -533,9 +578,11 @@ function updateHud() {
       : p.out || p.finish
         ? ""
         : !touchDevice() && t < 8
-          ? combat(current)
-            ? "Space jump · F punch · G grab / throw"
-            : controlsHint
+          ? map.rally
+            ? "A/D steer · W speed · Space jump · F zap"
+            : combat(current)
+              ? "Space jump · F punch · G grab / throw"
+              : controlsHint
           : "",
   );
   if (split)
@@ -553,6 +600,7 @@ function updateHud() {
     dashButton.disabled = !!p.cool;
     dashButton.textContent = p.cool ? p.cool.toFixed(1) : "Dash";
   }
+  rallyHud(map, s, ids, old, split, order);
   const count = t < 0 ? Math.ceil(-t) : t < 0.68 ? "GO!" : "";
   if (old.count !== count) {
     if (count) effect(t < 0 ? 455 : 840, t < 0 ? 410 : 1150, 0.18);
@@ -578,11 +626,12 @@ function updateHud() {
         ? events[s.director.choice] + " in " + Math.ceil(until)
         : "",
   );
-  if (old.score != null && p.score > old.score) effect(880, 1440, 0.16);
+  if (!map.rally && old.score != null && p.score > old.score)
+    effect(880, 1440, 0.16);
   if (p.stun && !old.stun) effect(200, 46, 0.19, 0.18, "triangle");
   else if (p.burst && !old.burst) effect(600, 98, 0.2);
   else if (p.vy > 6 && old.ground) effect(280, 715, 0.17);
-  if (old.falls != null && p.falls > old.falls && !p.out) {
+  if (!map.rally && old.falls != null && p.falls > old.falls && !p.out) {
     toast(
       stocked(current)
         ? p.lives === 1
@@ -600,6 +649,11 @@ function updateHud() {
   }
   old = {
     serial: old.serial,
+    rings: old.rings,
+    lap: old.lap,
+    cue: old.cue,
+    fast: old.fast,
+    warn: old.warn,
     tick: old.tick,
     kos: p.kos,
     count,
@@ -720,6 +774,7 @@ function frame(now) {
       lag += dt;
       while (lag >= DT && !match.state.over) {
         step(match, readInputs());
+        ghost?.tick(match.state);
         if (current !== match.map.id) {
           launch(match, ids);
           break;
@@ -749,6 +804,7 @@ function serverPanel() {
   $("#host").value = host();
 }
 async function action(a) {
+  unlock();
   effect();
   const [id, k] = a.split("-"),
     i = Number(k);
@@ -766,6 +822,12 @@ async function action(a) {
   )
     return market(a);
   switch (id) {
+    case "ghost":
+      start(11, false, 0, true);
+      break;
+    case "rallies":
+      rallyPanel();
+      break;
     case "watch":
       watch();
       break;
@@ -800,7 +862,7 @@ async function action(a) {
       break;
     case "again":
     case "restart":
-      start(current, split);
+      start(current, split, 0, !!ghost);
       break;
     case "modes":
       modesPanel();
@@ -906,10 +968,36 @@ async function action(a) {
     case "settings":
       settings();
       break;
+    case "music":
+      u.music = ((Math.round(u.music * 4) + 1) % 5) / 4;
+      if (u.music) u.sound = true;
+      sound(u.sound && u.sfx);
+      mix();
+      save();
+      renderHome();
+      settings();
+      break;
+    case "sfx":
+      u.sfx = !u.sfx;
+      if (u.sfx) u.sound = true;
+      sound(u.sound && u.sfx);
+      mix();
+      save();
+      renderHome();
+      settings();
+      effect();
+      break;
+    case "blur":
+      u.blur = !u.blur;
+      motion(u.blur);
+      save();
+      settings();
+      break;
     case "sound":
     case "audio":
       u.sound = !u.sound;
-      sound(u.sound);
+      sound(u.sound && u.sfx);
+      mix();
       save();
       renderHome();
       if (id === "audio") settings();
@@ -1016,7 +1104,9 @@ dialog.addEventListener("keydown", (e) => {
 document.addEventListener("fullscreenchange", renderHome);
 controls(() => running() && !dialog.open, pause);
 resolution(u.hd);
-sound(u.sound);
+motion(u.blur);
+sound(u.sound && u.sfx);
+mix();
 toHome();
 refresh();
 requestAnimationFrame(frame);

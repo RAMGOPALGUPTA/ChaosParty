@@ -56,6 +56,7 @@ test("every map and all hats draw nonempty frames without WebGL", async () => {
     course(game.map);
     paint(game.state, [0]);
     game.state.t = 6;
+    if (id === 11) game.state.ghost = { x: 0, z: 3, y: 0.4, time: 140 };
     paint(game.state, [0, 1]);
   }
 });

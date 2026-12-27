@@ -5,6 +5,7 @@ const root = "dist/client";
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
+  ".mp3": "audio/mpeg",
   ".css": "text/css",
   ".woff": "font/woff",
   ".woff2": "font/woff2",

@@ -45,6 +45,8 @@ import {
   ShoppingBag,
   Snowflake,
 } from "lucide";
+import { personalBest } from "./ghost.js";
+import { dailySeed } from "./profile.js";
 import { modes, roster, trails, ratings, levels } from "./world.js";
 import { user as u, quests, today, progress, milestones } from "./profile.js";
 import { skins } from "./art.js";
@@ -209,7 +211,10 @@ export function renderHome() {
     btn("party", icon("UsersRound", "currentColor") + "Party", "big violet") +
     btn("modes", icon("Grid2X2") + "Modes", "big blue") +
     "</div>" +
+    '<div class="seriesrow">' +
+    btn("rallies", icon("Flag") + "Rally", "seriesbutton racebtn") +
     btn("tourmenu", icon("Trophy", "#ffda33") + "Tournaments", "seriesbutton") +
+    "</div>" +
     "</div>" +
     '<div class="carousel">' +
     btn("prev", icon("ChevronLeft"), "cycle", "Previous character") +
@@ -250,7 +255,7 @@ export function modesPanel() {
         )
         .join("") +
       "</div><small>Choose difficulty, then tap a map to play. Map ratings show the base challenge.</small>" +
-      [9, 8, 10, 5, 0, 1, 2, 3, 4, 6, 7]
+      [11, 12, 9, 8, 10, 5, 0, 1, 2, 3, 4, 6, 7]
         .map((i) => {
           const m = modes[i];
           return choice(
@@ -269,6 +274,8 @@ export function modesPanel() {
               "Bomb",
               "Truck",
               "Mountain",
+              "Flag",
+              "Zap",
             ][i],
             m.color,
             u.mode === i,
@@ -340,12 +347,36 @@ export function settings() {
     "Settings",
     choice(
       "audio",
-      "Sound effects",
+      "Master sound",
       u.sound ? "On" : "Off",
       u.sound ? "Volume2" : "VolumeX",
       "#9454ed",
       u.sound,
     ) +
+      choice(
+        "music",
+        "Music volume",
+        u.music ? Math.round(u.music * 100) + "% · Tap to change" : "Off",
+        "Volume2",
+        "#fd7236",
+        u.music > 0,
+      ) +
+      choice(
+        "sfx",
+        "Sound effects",
+        u.sfx ? "On" : "Off",
+        "Zap",
+        "#3d6bf8",
+        u.sfx,
+      ) +
+      choice(
+        "blur",
+        "Boost motion blur",
+        u.blur ? "On · Single view in high resolution" : "Off",
+        "Orbit",
+        "#914ad4",
+        u.blur,
+      ) +
       choice(
         "graphics",
         "High resolution",
@@ -361,7 +392,8 @@ export function settings() {
         "Connect to a running Chaos Party host.",
         "Globe2",
         "#00c198",
-      ),
+      ) +
+      '<p class="credit">Chaos Party v0.4 · © 2026 Ram Gopal Gupta<br>All rights reserved · <a href="/third-party.txt" target="_blank" rel="noopener">Third-party licenses</a></p>',
   );
 }
 export function locker() {
@@ -411,7 +443,7 @@ export function records(board) {
             ? u.best[i] + " stars"
             : [5, 8, 9, 10].includes(i)
               ? u.best[i] + " KOs"
-              : i === 6
+              : i === 6 || i === 12
                 ? u.best[i] + " pts"
                 : u.best[i].toFixed(2) + "s") +
         "</span></div>",
@@ -558,7 +590,7 @@ export function renderHud(split) {
       "tile pause",
       "Pause or leave",
     ) +
-    '<div class="tourline"></div><div class="signal"></div><div id="feed"></div><div class="interval" hidden></div><div class="effect"></div><div class="intro"></div><div class="cool"></div><div class="guide"></div>' +
+    '<div class="rallybar" hidden></div><div class="tourline"></div><div class="signal"></div><div id="feed"></div><div class="interval" hidden></div><div class="effect"></div><div class="intro"></div><div class="cool"></div><div class="guide"></div>' +
     (split ? '<div id="splitline"></div><div class="second"></div>' : "");
 }
 let toastTimer;
@@ -751,5 +783,38 @@ export function tournaments() {
       "<small>Difficulty · " +
       levels[u.difficulty] +
       " · Change in Modes</small>",
+  );
+}
+
+export function rallyPanel() {
+  const best = personalBest(dailySeed());
+  panel(
+    "Rally",
+    "<p>Routes change each run outside Daily Canyon. Steer left and right, press forward for more speed and brake with back. Draft behind a rival to slingshot past.</p>" +
+      choice(
+        "mode-11",
+        "Canyon Rally",
+        "2,160 m · Race to the finish. Jump red bars and take the green side of a fork for a shield.",
+        "Flag",
+        "#ff7b23",
+      ) +
+      choice(
+        "mode-12",
+        "Midnight Rush",
+        "150 seconds · Chain rings for up to 5× points. Choose gold at twin gates. Double points in the last 25 seconds. Bank at every arch before you crash.",
+        "Zap",
+        "#803be3",
+      ) +
+      choice(
+        "ghost",
+        "Daily Canyon",
+        best
+          ? "Chase your ghost · " + best.time.toFixed(2) + "s"
+          : "Set a time, then race your own ghost on the same course until midnight UTC.",
+        "Clock",
+        "#16b49e",
+      ) +
+      "<small>Space jumps. Shift boosts. F zaps a rival ahead. Jump or dash to dodge a lock. Every two rings grant another zap. Three in a row earn a shield.</small>" +
+      btn("party", "Race with friends", "small"),
   );
 }

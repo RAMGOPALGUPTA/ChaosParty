@@ -174,7 +174,8 @@ export class Software {
     const v = this.v,
       W = this.W,
       H = this.H,
-      alpha = mat.transparent;
+      alpha = mat.transparent,
+      ghost = alpha && !mat.map;
     const fc = fog?.color;
     const cr = mat.color.r,
       cg = mat.color.g,
@@ -275,7 +276,12 @@ export class Software {
           let red = k * v[A + 3] + s * v[B + 3] + t * v[C + 3],
             green = k * v[A + 4] + s * v[B + 4] + t * v[C + 4],
             blue = k * v[A + 5] + s * v[B + 5] + t * v[C + 5];
-          if (alpha) {
+          if (ghost) {
+            const q = data[p];
+            red = (q & 255) * 0.52 + 43;
+            green = ((q >> 8) & 255) * 0.52 + 120;
+            blue = ((q >> 16) & 255) * 0.52 + 122;
+          } else if (alpha) {
             const f =
                 1 - 0.52 * Math.max(0, 1 - red * red - green * green) ** 2,
               q = data[p];

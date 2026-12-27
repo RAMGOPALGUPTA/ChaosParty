@@ -23,6 +23,7 @@ const mime = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css",
   ".js": "text/javascript",
+  ".mp3": "audio/mpeg",
   ".webp": "image/webp",
   ".woff2": "font/woff2",
   ".woff": "font/woff",

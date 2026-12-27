@@ -163,3 +163,26 @@ test("two WebSocket players see the same Grand Tour, jump, dive and reconnect", 
   assert.deepEqual(back.state.tour.route, start.state.tour.route);
   assert.equal(back.you, 1);
 });
+
+test("two WebSocket racers see the same boost in Midnight Rush", async (t) => {
+  const { client } = await setup(t);
+  const a = await client(),
+    b = await client();
+  a.send({ type: "create", mode: 12, settings: { capacity: 2, bots: false } });
+  const { code } = await a.get("lobby");
+  b.send({ type: "join", code });
+  await b.get("lobby");
+  a.send({ type: "start" });
+  const game = await a.get("start");
+  assert.equal(game.seed, (await b.get("start")).seed);
+  assert.equal(game.state.stage, 12);
+  await a.get("snapshot", (m) => m.state.t > 0.12);
+  a.send({ type: "input", dash: true, x: 1, z: 1 });
+  const s = (await b.get("snapshot", (m) => m.state.players[0].cool > 2.6))
+    .state;
+  assert.deepEqual(
+    s,
+    (await a.get("snapshot", (m) => m.state.t === s.t)).state,
+  );
+  assert.ok(s.players[0].burst > 0 && s.players[0].vx > 0);
+});

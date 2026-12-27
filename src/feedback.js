@@ -139,9 +139,19 @@ export function feedback(s, id, old, daily) {
         }
       }
       contact(e.kind, (e.x - p.x) / 12);
+    } else if (
+      me &&
+      ["ring", "boost", "check", "zap", "dodge", "clear"].includes(e.kind)
+    ) {
+      // The rally HUD already scores rings and checkpoints with pitched cues.
+      if (e.kind === "zap" && e.actor === id)
+        effect(1750, 110, 0.24, 0.075, "sawtooth");
+      if (e.kind === "dodge" || e.kind === "clear")
+        effect(460, 1180, 0.18, 0.075, "sine");
     } else if (me) {
       contact(e.kind, (e.x - p.x) / 12);
-      if (e.actor === id && e.kind === "save") toast("Air recovery!");
+      if (e.actor === id && e.kind === "save")
+        toast(s.stage >= 11 ? "Shield saved you!" : "Air recovery!");
       if (e.actor === id && e.kind === "throw") toast("Thrown!");
       if (e.kind === "escape" && e.actor === id) toast("Escaped!");
     }

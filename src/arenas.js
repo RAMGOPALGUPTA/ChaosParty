@@ -13,6 +13,8 @@ export const theme = [
   "fuse",
   "convoy",
   "caldera",
+  "canyon",
+  "midnight",
 ];
 export const newModes = [
   {
@@ -223,7 +225,7 @@ export function tickDirector(map, s, hit) {
         ? 2
         : crowded && combat(map.id)
           ? 4
-          : !map.race && active.length > 2 && d.round % 2 === 0
+          : !map.race && !map.rally && active.length > 2 && d.round % 2 === 0
             ? 5
             : s.order[d.round % 4];
     if (pick === d.previous)

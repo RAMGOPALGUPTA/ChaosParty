@@ -1,6 +1,6 @@
 <p align="center"><img width="400" alt="Chaos Party" src="public/logo.webp"></p>
 
-# Chaos Party · v0.3 · playable alpha
+# Chaos Party · v0.4 · playable alpha
 
 A browser party game for eight racers. Play against bots, share a keyboard in split screen, or run a WebSocket server for friends. The logo and sky are original generated art. All six pilots, their animations, the podium, hazards and courses are built from 3D geometry in the project.
 
@@ -15,7 +15,7 @@ npm start
 
 Open **http://localhost:3000**. The start script builds the assets and launches both the game and the multiplayer server. On Windows, **Start-Chaos-Party.cmd** handles first-time installation and startup from the extracted project folder. Keep its terminal open while playing.
 
-- **Play** starts the last selected map with seven AI pilots. The first launch defaults to Convoy Clash. Existing profiles keep their selection.
+- **Play** starts the last selected map with seven AI pilots. The first launch defaults to Canyon Rally. Existing profiles keep their selection.
 - **Modes** starts a specific event, a random map, or a three-round Chaos Cup. The cup draws a race, a scoring event and a survival or knockout final. Select Easy, Normal or Hard for local events. Map ratings describe the base challenge. Difficulty adjusts bot skill, obstacle speed, ice travel, race geometry and tile lifetime where applicable. Each round awards 8 points for first through 1 for eighth. Unfinished racers get zero cup points.
 - **Tournaments** offers a five-round Grand Tour, a three-round Knockout and a Daily Tour. Grand Tour keeps everyone in play. Finishes earn 12, 9, 7, 5, 4, 3, 2 or 1 point, with double points in the final. Unfinished races score zero. A tie goes to the higher final placement. Knockout starts with eight pilots, advances six and ends with four. The last round decides the winner. Custom smaller fields keep at least two finalists.
 - **Daily Tour** uses the same normal-difficulty seed for everyone that UTC day. Beat your best score and earn 90 extra coins for the first daily completion. Six career milestones track throws, KOs, bomb passes, tour finishes, titles and map wins. Watch a short highlight from the results screen, or start a rematch.
@@ -53,12 +53,26 @@ Solo play also accepts the second key set. On a touchscreen use the left stick a
 | Fuse Factory     | Pass the bomb before it detonates               | Spring rails, a shortening timer and a brief tag-back lock |
 | Convoy Clash     | Score the most KOs in two minutes               | Three moving trucks, striped gates and gaps                |
 | Lava Lock        | Get to a mint platform and defend it            | Islands sink in waves and safe spots become scarce         |
+| Canyon Rally     | Finish the 2,160 m course first                 | Rolling balls, shield forks and low hurdles                |
+| Midnight Rush    | Bank the highest ring score in 150 seconds      | Twin gates, rollers and rival zaps                         |
 
-**Combat.** On Punch Pier, Crown Circuit and the three new maps, grab a nearby opponent, turn and tap Grab or Punch to throw. After 1.5 seconds the carrier automatically throws. Tap Jump twice to break free. Dash immediately after being launched to recover if your dash is ready. Hits build heat outside Fuse Factory, making repeat hits stronger. Heat begins to fade after four seconds free of hits. Crates on the pier, in the factory and on trucks cycle through shields, power fists and dash boosts.
+**Combat.** On Punch Pier, Crown Circuit, Fuse Factory, Convoy Clash and Lava Lock, grab a nearby opponent, turn and tap Grab or Punch to throw. After 1.5 seconds the carrier automatically throws. Tap Jump twice to break free. Dash immediately after being launched to recover if your dash is ready. Hits build heat outside Fuse Factory, making repeat hits stronger. Heat begins to fade after four seconds free of hits. Crates on the pier, in the factory and on trucks cycle through shields, power fists and dash boosts.
 
 **Scoring.** On stock maps the last survivor wins. At time, remaining lives take priority, then KOs, tags and hits. Convoy Clash respawns everyone until time runs out. Hits and fewer falls help break KO ties.
 
 The yellow marker tracks your pilot. Run over cyan arrows for a speed boost. In races a gold star shields you against the next hit. Fallen racers reappear on the last platform they reached. The chaos director tracks recent falls, race gaps and crowding. It can ease gravity, boost speed or jumps, shorten dash cooldowns, increase punch force or mark incoming meteors. Watch the two-second warning before each change. The shield absorbs damage once. Moving obstacles and raised spike gates remain solid during hit recovery. Jump high enough to clear them or wait for a gap.
+
+## Rally
+
+Open **Rally** in the lobby. The courses use seeded noise for bends and road width. Gate sequences and lanes vary by seed. The same room gets the same route.
+
+- **Canyon Rally** has 72 sectors and a 210-second limit by default. Custom room timers scale the course length. Green lanes grant a shield. Jump the red bar on the other side of a fork to earn a double ring. Clearing a full-width bar resets your boost.
+- **Midnight Rush** rewards chains up to 5×, gold at twin gates and double points for the last 25 seconds. Each arch banks your points every 180 m. A crash costs half of your unbanked points and breaks your chain. The remaining points bank at time.
+- **Daily Canyon** runs at normal difficulty on one course per UTC day. Finish once and select **Race the ghost** to chase a replay of your fastest local time. The ghost has no collision body. The record stays in this browser until a new daily run replaces it or storage is cleared.
+
+Pilots move forward automatically. Steer with **A/D**, accelerate with **W** and brake with **S**. Use **Space** to jump, **Q** to dive, **Shift** to boost and **F** to zap a rival ahead. Draft close behind another racer for speed. When you see a zap warning, jump or boost just before impact. Every two rings replenish a zap. Every three consecutive rings grant a shield. On touch and gamepad use the usual movement, jump, dash and punch controls.
+
+Music starts on a menu action. The lobby, race and arena loops crossfade. **Settings** controls master sound, music level and effects. High resolution on WebGL 2 adds procedural HDR rally skies, noise-based road textures, roughness and bump maps, soft shadows and a wrap-light approximation of scattering on the pilots. Boost blur applies in single view and respects reduced motion. Disable it separately in Settings.
 
 ## Play with friends
 
@@ -95,7 +109,8 @@ Test and live balances are separate. Live checkout requires approved merchant co
 - `npm test` runs deterministic physics, software rendering, HTTP room and wallet tests plus real local WebSocket integration tests. Tests use ephemeral ports.
 - `npm run dev` starts Vite with a local SQLite implementation of the worker APIs. For WebSocket matches use `npm start`. After client changes rebuild the production bundle before running the Node server.
 - `src/world.js` contains fixed-step 60 Hz simulation, deterministic courses, bot navigation, collisions and score rules. The server accepts bounded directional input and button events, simulates the match and broadcasts snapshots at 20 Hz. The client predicts short intervals between snapshots using the same collision rules. Only the server decides online results.
-- `src/combat.js` simulates knockback, grabs, escapes, throws and angular impulses. The lightweight ragdoll has a single collision body with spring-driven limbs. `src/arenas.js` supplies arena rules and bot decisions. `src/stages.js` draws the three new stages.
+- `src/combat.js` simulates knockback, grabs, escapes, throws and angular impulses. The lightweight ragdoll has a single collision body with spring-driven limbs. `src/arenas.js` supplies arena rules and bot decisions. `src/stages.js` draws the three combat stages.
+- `src/rally.js` handles rally routes, bot navigation and scoring. `src/rallyView.js` streams the road, `src/surface.js` creates the materials and lighting, and `src/ghost.js` records daily runs. `src/soundtrack.js` mixes the three original tracks and finish cheer.
 - `src/art.js` and `src/view.js` build the Three.js scene, rig pilots, batch rigid parts and track each player. `src/software.js` provides a slower depth-buffer renderer for devices without WebGL 2. Enable browser hardware acceleration for smoother play.
 - `src/main.js`, `src/ui.js`, `src/input.js` and `src/network.js` manage the match lifecycle, menus, keyboard, touch, gamepad, synthesized sound effects and reconnection.
 - `src/profile.js` persists local stats, XP, daily progress and cosmetics. WebSocket rooms and their recent winners are in server memory. A disconnected pilot is steered by a bot during automatic in-match reconnection.
@@ -107,3 +122,7 @@ This build has guest identities. Clearing browser storage resets progression. Di
 Before a competitive or commercial launch, add authenticated accounts, durable inventory and rankings, moderation, abuse controls, production monitoring, regional load tests and real-device QA. Restarting the Node server clears active WebSocket rooms. Multiple independent replicas need shared room routing.
 
 Three.js, ws, Lucide, Lilita One and Nunito are distributed under their respective upstream licenses. See the bundled third-party notices.
+
+## Copyright
+
+© 2026 Ram Gopal Gupta. All rights reserved. See [LICENSE](LICENSE) and [third-party notices](public/third-party.txt).

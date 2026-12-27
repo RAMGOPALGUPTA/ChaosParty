@@ -1607,3 +1607,143 @@ select {
     margin: 0;
   }
 }
+.playing.canyon #sky {
+  background: linear-gradient(#166acc, #80dcff 28%, #ffce96 54%, #ed6a57);
+}
+.playing.midnight #sky {
+  background: radial-gradient(
+    ellipse at 65% 40%,
+    #ea56b9,
+    #45358c 39%,
+    #0d103c 90%
+  );
+}
+.seriesrow {
+  display: flex;
+  justify-content: center;
+  gap: calc(1.1 * var(--unit));
+  width: 100%;
+}
+.seriesrow .seriesbutton {
+  padding: 0.48em 0.86em;
+  gap: 0.34em;
+  font-size: clamp(15px, 2.28vmin, 27px);
+  white-space: nowrap;
+}
+.seriesrow .racebtn {
+  background: linear-gradient(#fc513a, #da205c);
+  box-shadow:
+    inset 0 2px #ffb987,
+    0 var(--rim) var(--ink);
+}
+.credit {
+  text-align: center;
+  font-size: 0.94rem;
+}
+.credit a {
+  color: #5128ae;
+}
+.rallybar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--space) + 4px);
+  width: min(33vw, 396px);
+  padding: 9px 18px;
+  border: 3px solid var(--ink);
+  border-radius: 24px;
+  background: #21144cea;
+  color: white;
+  text-align: center;
+  transform: translateX(-50%);
+  font-size: clamp(14px, 2.12vmin, 20px);
+  text-shadow: 0 2px #210941;
+}
+.rallybar .track {
+  height: 6px;
+  border-radius: 20px;
+  background: #65549c;
+  position: relative;
+  margin: 11px 2px;
+}
+.rallybar .track i {
+  display: block;
+  position: absolute;
+  top: 50%;
+  height: 11px;
+  width: 11px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #f4deff;
+}
+.rallybar .track i.own {
+  height: 19px;
+  width: 19px;
+  background: #ffe400;
+  z-index: 1;
+  box-shadow: 0 0 0 2px #fff;
+}
+.rallybar .streak {
+  color: #6effdb;
+}
+.rallybar.surge {
+  border-color: #5ce6ff;
+  box-shadow: 0 0 22px #44c9ff80;
+}
+.canyon .guide,
+.midnight .guide,
+.canyon .cool,
+.midnight .cool {
+  max-width: 29vw;
+}
+.canyon .signal,
+.midnight .signal {
+  background: #2b165ae6;
+  color: #ffe775;
+}
+.canyon .signal.danger,
+.midnight .signal.danger {
+  background: #de2058;
+  color: white;
+}
+@media (max-aspect-ratio: 81/100) {
+  .seriesrow .seriesbutton {
+    font-size: clamp(14px, 3.8vw, 21px);
+    margin-top: 1.3vh;
+  }
+  .rallybar {
+    bottom: calc(7vmin + min(38vw, 225px) + 24px);
+    width: min(75vw, 320px);
+    font-size: 14px;
+    padding: 6px 12px;
+  }
+  .rallybar .track {
+    margin: 7px 5px;
+  }
+}
+@media (max-height: 530px) {
+  .rallybar {
+    width: 32vw;
+    bottom: 6px;
+    font-size: 13px;
+    padding: 4px 8px;
+  }
+  .rallybar .track {
+    margin: 6px;
+  }
+  .canyon .signal,
+  .midnight .signal {
+    bottom: auto;
+    top: 24%;
+  }
+  .canyon .effect,
+  .midnight .effect {
+    left: 72%;
+    top: var(--space);
+    font-size: 12px;
+  }
+  .seriesrow .seriesbutton {
+    font-size: clamp(12px, 3.6vh, 20px);
+    padding: 0.35em 0.8em;
+  }
+}

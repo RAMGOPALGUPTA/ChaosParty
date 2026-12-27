@@ -1,3 +1,5 @@
+import { portal, asset } from "./platform.js";
+import { targetText } from "./invite.js";
 import {
   createElement,
   Volume2,
@@ -198,7 +200,9 @@ export function renderHome() {
     ) +
     topIcon("settings", "Settings", "Settings") +
     "</div></div>" +
-    '<div class="actions"><img src="/logo.webp" alt="Chaos Party" draggable="false">' +
+    '<div class="actions"><img src="' +
+    asset("logo.webp") +
+    '" alt="Chaos Party" draggable="false">' +
     btn(
       "play",
       icon("Play", "currentColor") +
@@ -236,7 +240,7 @@ export function renderHome() {
       "manual",
       "How to play",
     ) +
-    (document.fullscreenEnabled
+    (!portal && document.fullscreenEnabled
       ? topIcon(
           "full",
           document.fullscreenElement ? "Minimize" : "Maximize",
@@ -300,7 +304,7 @@ export function modesPanel() {
 }
 export function partyPanel(server) {
   panel(
-    "Party",
+    portal ? "Local party" : "Party",
     btn("partymode", icon("Shuffle") + "Map · " + modes[u.mode].name, "small") +
       choice(
         "split",
@@ -316,30 +320,34 @@ export function partyPanel(server) {
         "Trophy",
         "#fa9617",
       ) +
-      (server
-        ? choice(
-            "create",
-            "Create room",
-            "Single map or tournament for 2–8 players.",
-            "UsersRound",
-            "#02bceb",
-          ) +
-          choice(
-            "join",
-            "Join room",
-            "Enter a five-character room code.",
-            "Gamepad2",
-            "#fa629b",
-          ) +
-          choice(
-            "quick",
-            "Online match",
-            "Find players for " + modes[u.mode].name + ".",
-            "Globe2",
-            "#00c198",
-          )
-        : '<p class="note">Server unavailable. Reopen Party to try again or connect a different server. Split screen works offline.</p>') +
-      btn("server", icon("Globe2") + "Server settings", "small"),
+      (portal
+        ? ""
+        : server
+          ? choice(
+              "create",
+              "Create room",
+              "Single map or tournament for 2–8 players.",
+              "UsersRound",
+              "#02bceb",
+            ) +
+            choice(
+              "join",
+              "Join room",
+              "Enter a five-character room code.",
+              "Gamepad2",
+              "#fa629b",
+            ) +
+            choice(
+              "quick",
+              "Online match",
+              "Find players for " + modes[u.mode].name + ".",
+              "Globe2",
+              "#00c198",
+            )
+          : '<p class="note">Server unavailable. Reopen Party to try again or connect a different server. Split screen works offline.</p>') +
+      (portal
+        ? ""
+        : btn("server", icon("Globe2") + "Server settings", "small")),
   );
 }
 export function settings() {
@@ -386,14 +394,25 @@ export function settings() {
         u.hd,
       ) +
       choice("profile", "Player profile", u.name, "UserRound", "#ff8d44") +
+      (portal
+        ? ""
+        : choice(
+            "server",
+            "Multiplayer server",
+            "Connect to a running Chaos Party host.",
+            "Globe2",
+            "#00c198",
+          )) +
       choice(
-        "server",
-        "Multiplayer server",
-        "Connect to a running Chaos Party host.",
-        "Globe2",
-        "#00c198",
+        "privacy",
+        "Your game data",
+        "Progress, nicknames and multiplayer rooms.",
+        "Info",
+        "#5a46c7",
       ) +
-      '<p class="credit">Chaos Party v0.4 · © 2026 Ram Gopal Gupta<br>All rights reserved · <a href="/third-party.txt" target="_blank" rel="noopener">Third-party licenses</a></p>',
+      '<p class="credit">Chaos Party v0.5 · © 2026 Ram Gopal Gupta<br>All rights reserved · <a href="' +
+      asset("third-party.txt") +
+      '" target="_blank" rel="noopener">Third-party licenses</a></p>',
   );
 }
 export function locker() {
@@ -557,7 +576,7 @@ export function help(two = false) {
       modes[u.mode].name +
       "</h2><p>" +
       modes[u.mode].hint +
-      '</p><div class="line">Move <span>W A S D</span></div><div class="line">Jump <span>Space</span></div><div class="line">Dash / bump <span>Left Shift or E</span></div><div class="line">Dive in midair <span>Q or jump twice</span></div><div class="line">Punch <span>F</span></div><div class="line">Grab / throw <span>G</span></div><p>In combat arenas, grab nearby rivals, aim with movement and tap Grab again to throw. Jump twice while held to escape. Dash just after a hit to recover in the air. Each hit builds heat, making the next launch stronger. Stay clear for four seconds to start cooling down.</p><div class="line">Pause / menu <span>Esc</span></div>' +
+      '</p><div class="line">Move <span>W A S D</span></div><div class="line">Jump <span>Space</span></div><div class="line">Dash / bump <span>Left Shift or E</span></div><div class="line">Dive in midair <span>Q or jump twice</span></div><div class="line">Punch <span>F</span></div><div class="line">Grab / throw <span>G</span></div><p>In combat arenas, grab nearby rivals, aim with movement and tap Grab again to throw. Jump twice while held to escape. Dash just after a hit to recover in the air. Each hit builds heat, making the next launch stronger. Stay clear for four seconds to start cooling down.</p><h2>Rally controls</h2><p>You move forward automatically. A and D steer. W accelerates, S brakes and Shift boosts. Press F to zap a racer ahead. Jump or boost to dodge a zap.</p><div class="line">Pause / menu <span>Esc</span></div>' +
       (two
         ? "<h2>Player 2</h2><p>Use arrows to move, Enter to jump, Right Shift to dash, period to punch and comma to grab. Tap jump again in midair to dive. Two controllers also work.</p>" +
           btn("splitgo", "Start round", "solid gold")
@@ -568,7 +587,10 @@ export function help(two = false) {
 export function profile() {
   panel(
     "Player profile",
-    '<label for="name">Display name</label><input id="name" maxlength="14" value="' +
+    (portal
+      ? ""
+      : "<p>Choose a nickname. Other players can see it when you play online.</p>") +
+      '<label for="name">Display name</label><input id="name" maxlength="14" value="' +
       u.name +
       '" autocomplete="off"><p>Level ' +
       (1 + Math.floor(u.xp / 250)) +
@@ -614,7 +636,16 @@ export function roomPanel(data) {
       "</h2>" +
       (quick
         ? '<p id="search">Starting shortly…</p>'
-        : btn("copy", code + " " + icon("Copy"), "code", "Copy room code")) +
+        : '<div class="roomshare">' +
+          btn("copy", code + " " + icon("Copy"), "code", "Copy room code") +
+          (data.canInvite === false
+            ? ""
+            : btn(
+                "invite",
+                icon("UsersRound") + "Invite link",
+                "small violet",
+              )) +
+          "</div>") +
       people
         .map(
           (p, i) =>
@@ -815,6 +846,53 @@ export function rallyPanel() {
         "#16b49e",
       ) +
       "<small>Space jumps. Shift boosts. F zaps a rival ahead. Jump or dash to dodge a lock. Every two rings grant another zap. Three in a row earn a shield.</small>" +
-      btn("party", "Race with friends", "small"),
+      btn("party", portal ? "Split screen" : "Race with friends", "small"),
+  );
+}
+
+export function invitePanel(invite) {
+  if (invite.code) {
+    panel(
+      "Party invite",
+      '<div class="invitecard">' +
+        icon("UsersRound") +
+        "<strong>" +
+        invite.code +
+        "</strong><small>Private room</small></div><p>Join as " +
+        u.name +
+        " on this game server. Your nickname and character will be visible to other players.</p>" +
+        btn("accept", "Join room", "solid gold") +
+        btn("close", "Play solo instead", "small"),
+    );
+  } else {
+    panel(
+      "Beat my run",
+      '<div class="invitecard">' +
+        icon("Flag") +
+        "<strong>" +
+        targetText(invite) +
+        "</strong><small>" +
+        modes[invite.mode].name +
+        " · " +
+        levels[invite.difficulty] +
+        "</small></div><p>" +
+        (invite.mode === 11
+          ? "Finish the same 2,160 m road faster. Draft behind rivals and jump red bars to reset your boost."
+          : "Beat the score on the same neon course. Bank your chain at each arch. The last 25 seconds count double.") +
+        "</p>" +
+        btn("challenge", "Take the challenge", "solid gold") +
+        btn("close", "Back to lobby", "small"),
+    );
+  }
+}
+export function privacyPanel() {
+  panel(
+    "Your game data",
+    "<h2>Saved on this device</h2><p>This browser stores your nickname, controls, cosmetics, earned coins, records and Daily Canyon ghost. Clearing site data removes them.</p>" +
+      (portal
+        ? ""
+        : "<h2>Playing online</h2><p>Use a nickname and keep personal details out of it. The server receives your nickname, character, actions and match results. Players in the same room can see your name and gameplay. A dedicated server can show recent winners.</p><p>Hosted rooms expire after 15 minutes of inactivity. The server clears expired rooms when new rooms open. Anyone with your room code or invite can join a waiting room with open slots.</p><p>Rally links share the course, difficulty and target result. Share only with people you choose. The shop may set a browser cookie for your wallet.</p>") +
+      btn("settings", "Back to settings", "small"),
+    "settings",
   );
 }

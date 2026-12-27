@@ -1,3 +1,14 @@
+import {
+  readInvite,
+  inviteURL,
+  runTarget,
+  targetText,
+  verdict,
+} from "./invite.js";
+import { portal, integrated } from "./platform.js";
+import { invitePanel, privacyPanel } from "./ui.js";
+import { muteEffects } from "./input.js";
+import { muteMusic } from "./soundtrack.js";
 import { theme, combat, stocked } from "./arenas.js";
 import { feedback } from "./feedback.js";
 import "./style.css";
@@ -68,6 +79,40 @@ import {
   roomPanel,
 } from "./ui.js";
 
+let bridge,
+  challenge = null,
+  shareRun = null;
+const entry = portal ? null : readInvite(location.hash);
+function lobbyLink(data) {
+  return roomPanel({ ...data, canInvite: !host() });
+}
+async function share(data) {
+  const url = inviteURL(location.href, data);
+  const section = dialog.querySelector("section");
+  if (!section || !dialog.open) return;
+  let field = section.querySelector(".sharefield");
+  if (!field) {
+    field = document.createElement("input");
+    field.className = "sharefield";
+    field.readOnly = true;
+    field.setAttribute("aria-label", "Copy this link");
+    field.onclick = () => field.select();
+    const control = section.querySelector(
+      data.code ? ".roomshare" : '[data-action="sharerun"]',
+    );
+    if (control) control.after(field);
+    else section.prepend(field);
+  }
+  field.value = url;
+  field.focus();
+  field.select();
+  try {
+    await navigator.clipboard.writeText(url);
+    toast(data.code ? "Invite link copied" : "Challenge link copied");
+  } catch {
+    toast("Select and copy the link");
+  }
+}
 let ghost = null,
   dailyRun = false,
   clip = [],
@@ -119,6 +164,8 @@ const leave = () => {
   toHome();
 };
 function toHome() {
+  bridge?.gameplay(false);
+  challenge = shareRun = null;
   track("lobby");
   mix(false);
   tempo(false);
@@ -162,10 +209,11 @@ function launch(game, people) {
   lag = 0;
   prev = performance.now();
 }
-function start(id, two = false, series = 0, isDaily = false) {
+function start(id, two = false, series = 0, isDaily = false, rival = null) {
+  challenge = rival;
   dailyRun = isDaily;
   highlight = null;
-  const gameSeed = isDaily ? dailySeed() : seed();
+  const gameSeed = rival?.seed ?? (isDaily ? dailySeed() : seed());
   ghost = isDaily && id === 11 && !series ? dailyGhost(gameSeed) : null;
 
   online = false;
@@ -178,7 +226,7 @@ function start(id, two = false, series = 0, isDaily = false) {
     });
   launch(
     newMatch(id, gameSeed, humans, 8, {
-      difficulty: isDaily ? 1 : u.difficulty,
+      difficulty: rival?.difficulty ?? (isDaily ? 1 : u.difficulty),
       series,
     }),
     two ? [0, 1] : [0],
@@ -220,7 +268,7 @@ function showRoom() {
     return;
   }
   send({ type: "return" });
-  if (room.people) roomPanel(room);
+  if (room.people) lobbyLink(room);
   else panel("Party room", "<p>Returning to your room…</p>", "leave");
 }
 function join(type, code, opts = {}) {
@@ -244,7 +292,7 @@ function receive(msg) {
     case "lobby":
       room = msg;
       queueEnd = performance.now() + msg.wait;
-      if (!match) roomPanel(room);
+      if (!match) lobbyLink(room);
       break;
     case "notice":
       toast(msg.message);
@@ -321,6 +369,7 @@ function receive(msg) {
 }
 const ordinal = (n) => n + (["st", "nd", "rd"][n - 1] || "th");
 function endRound() {
+  bridge?.finish();
   if (online) capture();
   const { map, state: s } = match;
   const order = ranking(map, s);
@@ -332,6 +381,10 @@ function endRound() {
   mix(true);
   if (ghost?.finish(self.finish))
     reward.badges.push("Daily ghost saved · " + self.finish.toFixed(2) + "s");
+  shareRun =
+    !portal && !online && !split && !cup && !s.tour
+      ? runTarget(map, self)
+      : null;
   const goal = nextMilestone();
   const goalCard = goal
     ? '<div class="nextgoal"><b>' +
@@ -414,6 +467,16 @@ function endRound() {
     label = room?.quick ? "Find new match" : "Return to room";
     next = room?.quick ? "quick" : "room";
   }
+  if (challenge) {
+    title = verdict(challenge, self);
+    sub =
+      "Target " +
+      targetText(challenge) +
+      " · You " +
+      (shareRun ? targetText(shareRun) : map.night ? "0 pts" : "DNF");
+    label = "Retry challenge";
+    next = "challenge";
+  }
   const score = (p) =>
     s.tour
       ? s.tour.route.length === 5
@@ -467,10 +530,13 @@ function endRound() {
       reward.badges
         .map((title) => '<div class="pb">' + title + "</div>")
         .join("") +
+      btn(next, label, "solid gold") +
+      (shareRun
+        ? btn("sharerun", icon("Flag") + "Challenge a friend", "small violet")
+        : "") +
       "<div>" +
       rows +
       "</div>" +
-      btn(next, label, "solid gold") +
       goalCard +
       (highlight
         ? btn("watch", icon("Play") + "Watch highlight", "small")
@@ -601,6 +667,15 @@ function updateHud() {
     dashButton.textContent = p.cool ? p.cool.toFixed(1) : "Dash";
   }
   rallyHud(map, s, ids, old, split, order);
+  if (challenge)
+    textOf(
+      ".tourline",
+      "Beat " +
+        targetText(challenge) +
+        (challenge.mode === 11
+          ? " · " + Math.max(0, s.t).toFixed(1) + "s"
+          : ""),
+    );
   const count = t < 0 ? Math.ceil(-t) : t < 0.68 ? "GO!" : "";
   if (old.count !== count) {
     if (count) effect(t < 0 ? 455 : 840, t < 0 ? 410 : 1150, 0.18);
@@ -725,6 +800,16 @@ function watch() {
 function frame(now) {
   const dt = Math.max(0.001, Math.min((now - prev) * 0.001, 0.16));
   prev = now;
+  bridge?.gameplay(
+    !!(
+      running() &&
+      !paused &&
+      !document.hidden &&
+      !dialog.open &&
+      match.state.t >= 0 &&
+      !match.state.tour?.pause
+    ),
+  );
   if (replay) {
     const frames = highlight.frames;
     replay.at += dt * 0.78;
@@ -804,6 +889,24 @@ function serverPanel() {
   $("#host").value = host();
 }
 async function action(a) {
+  if (bridge?.busy || !a) return;
+  if (
+    bridge &&
+    match?.state.over &&
+    [
+      "again",
+      "cup",
+      "cut",
+      "tour",
+      "dailyTour",
+      "splittour",
+      "round",
+      "ghost",
+      "leave",
+    ].includes(a)
+  ) {
+    await bridge.betweenRounds();
+  }
   unlock();
   effect();
   const [id, k] = a.split("-"),
@@ -822,6 +925,34 @@ async function action(a) {
   )
     return market(a);
   switch (id) {
+    case "invite":
+      if (room && !host()) await share({ code: room.code });
+      break;
+    case "sharerun":
+      if (shareRun) await share(shareRun);
+      break;
+    case "challenge":
+      if (entry?.mode) start(entry.mode, false, 0, false, entry);
+      break;
+    case "privacy":
+      privacyPanel();
+      break;
+    case "accept": {
+      if (!entry?.code) return;
+      if (host()) {
+        toast("Clear your custom server in Settings first.");
+        break;
+      }
+      panel("Party", '<p id="accepting">Checking the room server…</p>');
+      const ok = await refresh();
+      if (!dialog.open || !$("#accepting")) return;
+      if (ok) join("join", entry.code);
+      else {
+        invitePanel(entry);
+        toast("Room server unavailable. Try again.");
+      }
+      break;
+    }
     case "ghost":
       start(11, false, 0, true);
       break;
@@ -862,7 +993,7 @@ async function action(a) {
       break;
     case "again":
     case "restart":
-      start(current, split, 0, !!ghost);
+      start(current, split, 0, !!ghost, challenge);
       break;
     case "modes":
       modesPanel();
@@ -1092,6 +1223,7 @@ document.addEventListener("click", (e) => {
 });
 dialog.addEventListener("cancel", (e) => {
   e.preventDefault();
+  if (bridge?.busy) return;
   if (match?.state.over || (online && !match)) leave();
   else close();
 });
@@ -1107,6 +1239,28 @@ resolution(u.hd);
 motion(u.blur);
 sound(u.sound && u.sfx);
 mix();
-toHome();
-refresh();
-requestAnimationFrame(frame);
+function boot() {
+  toHome();
+  if (entry) {
+    invitePanel(entry);
+    try {
+      history.replaceState(null, "", location.pathname + location.search);
+    } catch {}
+  }
+  if (!portal) refresh();
+  requestAnimationFrame(frame);
+}
+if (integrated) {
+  import("./portal-full.js")
+    .then(({ preparePortal }) =>
+      preparePortal((flag) => {
+        muteEffects(flag);
+        muteMusic(flag);
+      }),
+    )
+    .then((api) => {
+      bridge = api;
+    })
+    .catch(() => {})
+    .finally(boot);
+} else boot();

@@ -49,6 +49,15 @@ export function createGameServer({ path = ":memory:" } = {}) {
       return;
     }
     res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("X-Chaos-Release", "0.5.0");
+    if (url.pathname === "/healthz") {
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      });
+      return res.end(JSON.stringify({ status: "ok", release: "0.5.0" }));
+    }
     if (url.pathname === "/api/chaos") {
       res.writeHead(200, {
         "Content-Type": "application/json",
@@ -69,7 +78,12 @@ export function createGameServer({ path = ":memory:" } = {}) {
     }
     try {
       const data = await readFile(file);
-      res.writeHead(200, { "Content-Type": mime[extname(file)] });
+      res.writeHead(200, {
+        "Content-Type": mime[extname(file)],
+        "Cache-Control": url.pathname.startsWith("/assets/")
+          ? "public, max-age=31536000, immutable"
+          : "no-cache",
+      });
       res.end(data);
     } catch {
       res.writeHead(404);

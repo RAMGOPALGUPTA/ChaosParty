@@ -72,6 +72,12 @@ function roomInfo(r, i, now) {
   };
 }
 export async function dispatch(db, msg, now = Date.now()) {
+  if (
+    !["create", "quick", "join", "start", "sync", "leave", "return"].includes(
+      msg?.type,
+    )
+  )
+    return fail("Invalid room action.");
   const type = msg.type,
     mode = index(msg.mode, modes.length);
   const creating = type === "create" || type === "quick",
@@ -120,7 +126,8 @@ export async function dispatch(db, msg, now = Date.now()) {
       return { ...roomInfo(r, 0, now), secret };
     }
   }
-  if (!/^[A-Z2-9]{5}$/.test(code)) return fail("Check the room code.");
+  if (typeof code !== "string" || !/^[A-Z2-9]{5}$/.test(code))
+    return fail("Check the room code.");
   for (let attempts = 0; attempts < 7; attempts++) {
     const row = await db
       .prepare("SELECT body,revision,touched FROM party_rooms WHERE code=?")
@@ -133,6 +140,8 @@ export async function dispatch(db, msg, now = Date.now()) {
       return fail("The game was updated. Please create a fresh room.");
     if (!r.game) r.slots = r.slots.filter((c) => now - c.seen < 35000);
     if (entering) {
+      if (r.quick && type === "join")
+        return fail("Use matchmaking for a public room.");
       if (r.game) return fail("Match in progress.");
       if (r.slots.length >= r.settings.capacity) return fail("Room full.");
       r.slots.push({ secret, info, seen: now, input: {} });

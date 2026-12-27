@@ -1,3 +1,4 @@
+import { portal } from "./platform.js";
 import { remote } from "./remote.js";
 import { modes, rules } from "./world.js";
 let web,
@@ -34,6 +35,7 @@ export function setHost(address) {
   } catch {}
 }
 export const serverInfo = async () => {
+  if (portal) return null;
   if (endpoint) {
     hosted = false;
     return { version: 1 };
@@ -135,6 +137,7 @@ export function validFrame(s) {
 }
 export function connect(type, code, receive, running, settings = {}) {
   disconnect();
+  if (portal) return;
   if (hosted && !endpoint) {
     web = remote(
       {

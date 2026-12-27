@@ -1,8 +1,14 @@
 <p align="center"><img width="400" alt="Chaos Party" src="public/logo.webp"></p>
 
-# Chaos Party · v0.4 · playable alpha
+# Chaos Party · v0.5 · public beta
 
 A browser party game for eight racers. Play against bots, share a keyboard in split screen, or run a WebSocket server for friends. The logo and sky are original generated art. All six pilots, their animations, the podium, hazards and courses are built from 3D geometry in the project.
+
+[Play Chaos Party](https://chaos-party-rg-2462.ivorygoldfish512.chatgpt.site/)
+
+**Invite a friend.** Select Party, create a room, then select Invite link. Send the link to a friend and start after they join. The link includes only the room code. Players on a custom server can use the code with the same server instead.
+
+**Challenge a friend.** Finish a solo Canyon Rally or score points in Midnight Rush. Choose Challenge a friend on the results screen to send the same course, difficulty and target. Recipients can race it in their own time. Targets are friendly challenges and can be edited. No wallet or competitive ranking relies on them.
 
 ## Run the complete game
 
@@ -78,7 +84,7 @@ Music starts on a menu action. The lobby, race and arena loops crossfade. **Sett
 
 On a trusted LAN, run the full server on one computer. Open the host's LAN address with port 3000 on each device, then use **Party → Create room** and **Party → Join room**. Other devices cannot use the host's localhost address. Multiple tabs on one computer also work.
 
-For internet play, use one long-running Node process or the included Docker image on a host that forwards WebSocket upgrades at `/game` and serves HTTPS. The server binds to `0.0.0.0` and respects `PORT`. Point health checks to `/api/chaos`. A Render blueprint is included. Check the service price before deploying. No third-party server is provisioned by this repository.
+For internet play, use one long-running Node process or the included Docker image on a host that forwards WebSocket upgrades at `/game` and serves HTTPS. The server binds to `0.0.0.0` and respects `PORT`. Use `/healthz` for the release version and `/api/chaos` for multiplayer capabilities. A Render blueprint is included. Check the service price before deploying. No third-party server is provisioned by this repository.
 
 ```sh
 docker build -t chaos-party .
@@ -93,16 +99,24 @@ The worker build serves the assets and runs the same simulation behind `/api/par
 
 A private deployment requires permission to open the game before entering a room code. Use two tabs to test using a single account. A room code cannot grant site access.
 
+## Distribution builds
+
+The hosted game runs multiplayer on the same origin. The standalone portal editions are separate browser builds with all 13 maps, local multiplayer and solo play. They use relative assets, skip room discovery and do not use a checkout service.
+
+- Run `npm run build:portal`. Zip **the contents** of `builds/portal` with `index.html` at the root. Test the archive in the [CrazyGames developer portal](https://developer.crazygames.com/) for Basic Launch. No advertising SDK or paid checkout is active in this archive.
+- After selection for Full Launch, `npm run build:portal-full` creates a separate SDK-enabled build in `builds/portal-full`. It reports active gameplay and allows a midgame request only at results transitions after at least two matches and 180 seconds of active play. Disabled ads, errors and missing SDK callbacks have fallback paths. Check the [publisher requirements](https://docs.crazygames.com/requirements/intro/) and validate SDK events, audio, saving, account requirements and ads in publisher QA before submission. The build alone does not grant approval or generate revenue.
+- Use `npm run build` for the regular site. The server module includes the site assets. Keep external portal builds outside `dist`. A hosting account, advertiser approval and payout onboarding are separate from deploying the game.
+
 ## Shop and payments
 
 All gameplay and headgear can be earned for free. The optional Razorpay Payment Links integration sells fixed amounts of cosmetic coins. Prices in `src/catalog.js` are suggested test prices of ₹29, ₹69 and ₹149. Pack coins are separate from earned coins. They only unlock specified headgear. Spins are free, award earned coins and have no cash value.
 
 1. Use persistent database storage. The Node server uses SQLite at `data/game.sqlite` by default. Set `CHAOS_DB` to change the file. For Docker, mount a writable volume at `/game/data`.
-2. In the **server's secret manager**, set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` to a matching Razorpay **test** pair. Restart the server. Keep credentials out of client code, Git and Vite-prefixed variables. Without valid configuration the checkout buttons remain unavailable.
+2. In the **server's secret manager**, set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` to a matching Razorpay **test** pair. Restart the server. Keep credentials out of client code, Git and Vite-prefixed variables. Without valid configuration, the game hides the pack store and players can still spend earned coins.
 3. Open **Shop → Coin packs**, choose a pack and open test checkout. Return to the same browser and use **Verify payment**. Pending orders can be checked again through the packs screen. The server re-fetches the provider record and checks the reference, link ID, paid status, INR currency and full amount before crediting the order once. A client-supplied price or payment result cannot award coins.
 4. Use a test payment and verify repeat checks keep the balance unchanged. Automated tests simulate Razorpay responses. They do not validate a merchant account or charge a card.
 
-Test and live balances are separate. Live checkout requires approved merchant configuration and both explicit server settings `ALLOW_LIVE_PAYMENTS` and `MERCHANT_APPROVAL`. Leave both unset for this alpha. Purchased items are recorded against an HttpOnly guest cookie. Clearing it loses access. Before accepting money, add recoverable accounts, receipt and refund handling, provider reconciliation, rate limits, production monitoring and abuse protection. Local currency and avatar selection are editable in the browser.
+Test and live balances are separate. Live checkout requires approved merchant configuration and both explicit server settings `ALLOW_LIVE_PAYMENTS` and `MERCHANT_APPROVAL`. Leave both unset for this beta. Purchased items are recorded against an HttpOnly guest cookie. Clearing it loses access. Before accepting money, add recoverable accounts, receipt and refund handling, provider reconciliation, rate limits, production monitoring and abuse protection. Local currency and avatar selection are editable in the browser.
 
 ## Engineering
 
@@ -115,9 +129,9 @@ Test and live balances are separate. Live checkout requires approved merchant co
 - `src/main.js`, `src/ui.js`, `src/input.js` and `src/network.js` manage the match lifecycle, menus, keyboard, touch, gamepad, synthesized sound effects and reconnection.
 - `src/profile.js` persists local stats, XP, daily progress and cosmetics. WebSocket rooms and their recent winners are in server memory. A disconnected pilot is steered by a bot during automatic in-match reconnection.
 
-## Alpha boundaries
+## Beta boundaries
 
-This build has guest identities. Clearing browser storage resets progression. Display names are unverified. Cosmetic choices and local records are client-controlled. Split-screen rewards go to the first player's profile. The original Chaos Cup and Daily Tour are local. Custom online rooms also support Grand Tour and Knockout. Matchmaking pairs single-map rounds. Highlights live only in memory. No ads are included. Checkout is disabled by default.
+This build has guest identities. Clearing browser storage resets progression. Display names are unverified. Cosmetic choices and local records are client-controlled. Split-screen rewards go to the first player's profile. The original Chaos Cup and Daily Tour are local. Custom online rooms also support Grand Tour and Knockout. Matchmaking pairs single-map rounds. Highlights live only in memory. The public site and Basic Launch build run without ads. Checkout is disabled by default.
 
 Before a competitive or commercial launch, add authenticated accounts, durable inventory and rankings, moderation, abuse controls, production monitoring, regional load tests and real-device QA. Restarting the Node server clears active WebSocket rooms. Multiple independent replicas need shared room routing.
 

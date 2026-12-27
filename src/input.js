@@ -140,6 +140,12 @@ export function sample(two) {
   edge.clear();
   return inputs;
 }
+let locked = false,
+  out;
+export function muteEffects(flag) {
+  locked = flag;
+  if (out) out.gain.value = flag ? 0 : 1;
+}
 let audio,
   enabled = true;
 export function sound(on) {
@@ -152,16 +158,20 @@ export function effect(
   vol = 0.1,
   type = "sine",
 ) {
-  if (!enabled) return;
+  if (!enabled || locked || document.hidden) return;
   try {
-    audio ??= new AudioContext();
+    if (!audio) {
+      audio = new AudioContext();
+      out = audio.createGain();
+      out.connect(audio.destination);
+    }
     if (audio.state === "suspended") audio.resume();
     const o = audio.createOscillator(),
       g = audio.createGain(),
       now = audio.currentTime;
     o.type = type;
     o.connect(g);
-    g.connect(audio.destination);
+    g.connect(out);
     o.frequency.setValueAtTime(from, now);
     o.frequency.exponentialRampToValueAtTime(to, now + len);
     g.gain.setValueAtTime(vol, now);
@@ -174,7 +184,7 @@ export function effect(
 // Short percussive bursts are synthesized at contact time to avoid playback latency.
 let noise;
 export function contact(kind, pan = 0) {
-  if (!enabled) return;
+  if (!enabled || locked || document.hidden) return;
   const heavy = kind === "blast" || kind === "ko";
   const length = heavy ? 0.28 : kind === "dive" ? 0.21 : 0.12;
   effect(
@@ -211,7 +221,7 @@ export function contact(kind, pan = 0) {
     );
     volume.gain.value = heavy ? 0.72 : 0.34;
     volume.gain.exponentialRampToValueAtTime(0.001, now + length);
-    o.connect(filter).connect(volume).connect(side).connect(audio.destination);
+    o.connect(filter).connect(volume).connect(side).connect(out);
     o.start(now);
     o.stop(now + length);
   } catch {}

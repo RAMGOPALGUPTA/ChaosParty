@@ -71,6 +71,11 @@ export function remote(start, receive, live = false) {
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(6000),
     });
+    if (res.status === 429)
+      return {
+        type: "error",
+        message: "Too many requests. Please wait a moment.",
+      };
     if (!res.ok) throw Error("room service");
     return res.json();
   };
@@ -110,7 +115,7 @@ export function remote(start, receive, live = false) {
       failures = 0;
       if (m.type === "busy") {
         merge({ ...input, x: pending.x, z: pending.z });
-        command = op;
+        command ||= op;
       }
       if (m.secret) {
         secret = m.secret;

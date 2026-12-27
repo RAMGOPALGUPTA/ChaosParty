@@ -1,3 +1,4 @@
+import { portal } from "./platform.js";
 import { bundles, hats, wheel } from "./catalog.js";
 import { user as u, save, today } from "./profile.js";
 import { panel, btn, icon, toast, renderHome, $, dialog } from "./ui.js";
@@ -20,6 +21,7 @@ const api = async (action, body = {}) => {
   return data;
 };
 function page() {
+  const enabled = !portal && wallet.mode !== "offline";
   const items = hats
     .map((item, i) => {
       const have = u.unlocked.includes(i) || wallet.items.includes(i);
@@ -45,15 +47,17 @@ function page() {
     '<div class="stats"><b>' +
       u.coins +
       "<small>Earned coins</small></b><b>" +
-      wallet.balance +
-      "<small>" +
-      (wallet.mode === "test" ? "Test" : "Pack") +
-      " coins</small></b><b>" +
+      (enabled
+        ? wallet.balance +
+          "<small>" +
+          (wallet.mode === "test" ? "Test" : "Pack") +
+          " coins</small></b><b>"
+        : "") +
       (u.spins + u.extra) +
       "<small>Spins</small></b></div>" +
       '<div class="store-links">' +
       btn("wheel", icon("Orbit") + "Spin wheel", "solid violet") +
-      btn("packs", icon("Plus") + "Coin packs", "solid gold") +
+      (enabled ? btn("packs", icon("Plus") + "Coin packs", "solid gold") : "") +
       "</div>" +
       "<h2>Headgear</h2>" +
       items +
@@ -128,6 +132,7 @@ export async function market(key) {
     if (id === "shop") {
       today();
       page();
+      if (portal) return;
       working = false;
       try {
         wallet = await api("wallet");

@@ -1,5 +1,13 @@
+import { asset } from "./platform.js";
 import { user } from "./profile.js";
 const cache = new Map();
+let silenced = false,
+  cheering;
+export function muteMusic(flag) {
+  silenced = flag;
+  if (flag) cheering?.stop();
+  mix();
+}
 let ctx,
   bus,
   nowPlaying,
@@ -8,7 +16,7 @@ let ctx,
   ducked = false;
 function getClip(name) {
   if (!cache.has(name)) {
-    const file = fetch("/audio/" + name + ".mp3")
+    const file = fetch(asset("audio/" + name + ".mp3"))
       .then((r) => {
         if (!r.ok) throw Error("Missing game audio");
         return r.arrayBuffer();
@@ -26,7 +34,9 @@ export function mix(quiet = ducked) {
   ducked = quiet;
   if (!ctx) return;
   const v =
-    user.sound && !document.hidden ? user.music * (quiet ? 0.24 : 0.52) : 0;
+    user.sound && !silenced && !document.hidden
+      ? user.music * (quiet ? 0.24 : 0.52)
+      : 0;
   bus.gain.setTargetAtTime(v, ctx.currentTime, 0.044);
   if (v && nowPlaying?.name !== requested) track(requested);
 }
@@ -76,12 +86,13 @@ export function tempo(fast) {
     );
 }
 export async function cheer() {
-  if (!ctx || !user.sound || !user.sfx) return;
+  if (!ctx || silenced || !user.sound || !user.sfx) return;
   try {
     const clip = await getClip("cheer");
-    if (!user.sound || !user.sfx || document.hidden) return;
+    if (silenced || !user.sound || !user.sfx || document.hidden) return;
     const src = ctx.createBufferSource(),
       vol = ctx.createGain();
+    cheering = src;
     src.buffer = clip;
     vol.gain.value = 0.42;
     src.connect(vol).connect(ctx.destination);

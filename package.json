@@ -1,7 +1,7 @@
 {
   "name": "chaos-party",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build && node build-worker.js",
+    "build:portal": "vite build --mode portal",
+    "build:portal-full": "vite build --mode portal-full",
     "prestart": "npm run build",
     "start": "node server.js",
     "test": "node --test test/*.test.js"

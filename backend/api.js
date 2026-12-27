@@ -1,3 +1,4 @@
+import { allow, visitor } from "./traffic.js";
 import { dispatch } from "./rooms.js";
 import { shop } from "./shop.js";
 export async function api(request, env) {
@@ -21,12 +22,42 @@ export async function api(request, env) {
       request.headers.get("sec-fetch-site") === "cross-site"
     )
       return json({ error: "Use same-site JSON." }, 403);
-    const raw = await request.text();
-    if (raw.length > 8192) return json({ error: "Payload too large." }, 413);
-    const msg = JSON.parse(raw);
-    if (!msg || typeof msg !== "object")
+    if (Number(request.headers.get("content-length")) > 8192)
+      return json({ error: "Payload too large." }, 413);
+    const reader = request.body?.getReader(),
+      decoder = new TextDecoder();
+    let raw = "",
+      size = 0;
+    if (reader)
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > 8192) {
+          reader.cancel().catch(() => {});
+          return json({ error: "Payload too large." }, 413);
+        }
+        raw += decoder.decode(value, { stream: true });
+      }
+    let msg;
+    try {
+      msg = JSON.parse(raw + decoder.decode());
+    } catch {
+      return json({ error: "Invalid JSON." }, 400);
+    }
+    if (!msg || typeof msg !== "object" || Array.isArray(msg))
       return json({ error: "Invalid message." }, 400);
-    if (url.pathname === "/api/party") return json(await dispatch(env.DB, msg));
+    if (url.pathname === "/api/party") {
+      if (!allow(visitor(request), msg.type))
+        return json(
+          {
+            type: "error",
+            message: "Too many requests. Try again in a moment.",
+          },
+          429,
+        );
+      return json(await dispatch(env.DB, msg));
+    }
     if (url.pathname.startsWith("/api/shop/")) {
       let who = request.headers
         .get("cookie")

@@ -285,7 +285,12 @@ export class Software {
             const f =
                 1 - 0.52 * Math.max(0, 1 - red * red - green * green) ** 2,
               q = data[p];
-            if (!q) continue;
+            if (!q) {
+              // On the transparent menu canvas, let the floor show through.
+              const alpha = Math.round((1 - f) * 235);
+              if (alpha) data[p] = (alpha << 24) | 0x551024;
+              continue;
+            }
             red = (q & 255) * f;
             green = ((q >> 8) & 255) * f;
             blue = ((q >> 16) & 255) * (0.24 + 0.76 * f);

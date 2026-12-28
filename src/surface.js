@@ -153,6 +153,7 @@ export function scatter(g) {
          float transmission=pow(max(0.,dot(-keyDir,normalize(vViewPosition))),2.);
          float rim=pow(1.-max(dot(normal,normalize(vViewPosition)),0.),2.);
          outgoingLight+=diffuseColor.rgb*vec3(1.,.54,.34)*(.19*wrap+.68*transmission*rim);
+         outgoingLight += rim * vec3(.19,.052,.26);
          #include <opaque_fragment>
        `,
         );

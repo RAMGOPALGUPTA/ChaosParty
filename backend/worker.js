@@ -5,12 +5,13 @@ export default {
     const path = new URL(request.url).pathname;
     if (path === "/healthz")
       return Response.json(
-        { status: "ok", release: "0.5.0" },
+        { status: "ok", release: "0.6.0" },
         { headers: { "Cache-Control": "no-store" } },
       );
     if (path === "/api/live" && typeof WebSocketPair !== "undefined")
       return live(request, env);
-    if (path.startsWith("/api/")) return api(request, env);
+    if (path.startsWith("/api/"))
+      return api(request, { ...env, DB: env.DB, managedIdentity: true });
     if (!["GET", "HEAD"].includes(request.method))
       return new Response(null, {
         status: 405,
@@ -28,7 +29,7 @@ export default {
         headers: {
           "Content-Type": mime,
           "Referrer-Policy": "no-referrer",
-          "X-Chaos-Release": "0.5.0",
+          "X-Chaos-Release": "0.6.0",
           "Cache-Control": path.startsWith("/assets/")
             ? "private, max-age=31536000, immutable"
             : "no-cache",

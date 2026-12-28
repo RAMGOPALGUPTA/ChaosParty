@@ -15,6 +15,16 @@ export function openDB(path = "data/game.sqlite") {
         "PRAGMA user_version=1;COMMIT;",
     );
   }
+  if (db.prepare("PRAGMA user_version").get().user_version < 2) {
+    db.exec(
+      "BEGIN;" +
+        readFileSync(
+          new URL("../drizzle/0001_profiles.sql", import.meta.url),
+          "utf8",
+        ) +
+        "PRAGMA user_version=2;COMMIT;",
+    );
+  }
   return {
     close() {
       db.close();

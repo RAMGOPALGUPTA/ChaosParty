@@ -1,6 +1,6 @@
 import { portal } from "./platform.js";
 import { remote } from "./remote.js";
-import { modes, rules } from "./world.js";
+import { modes, roster, rules } from "./world.js";
 let web,
   live = false,
   hosted = false;
@@ -216,7 +216,7 @@ export function connect(type, code, receive, running, settings = {}) {
             if (
               !Number.isInteger(p.skin) ||
               p.skin < 0 ||
-              p.skin > 5 ||
+              p.skin >= roster.length ||
               !Number.isInteger(p.trail) ||
               p.trail < 0 ||
               p.trail > 4

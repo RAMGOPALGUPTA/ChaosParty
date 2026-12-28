@@ -114,13 +114,24 @@ export function feedback(s, id, old, daily) {
         ? leader.name + " leads · " + leader.kos + " KO"
         : "";
   }
+  if (s.stage === 13 && !p.finish) {
+    if (p.lastBounce && p.boost)
+      signal = p.shield ? "Shield + boost!" : "Boost! Dash ready";
+    else if (t > 0.7 && t < 4) signal = "Go for the mint spring pad!";
+  }
   if (t < 0) signal = "";
   update(".signal", signal);
   $(".signal").classList.toggle("danger", hot);
   for (const e of s.vfx) {
     if (e.n <= (old.serial || 0) || t - e.t > 0.55) continue;
     const me = e.actor === id || e.target === id;
-    if (e.kind === "bonus") {
+    if (e.kind === "bounce" || e.kind === "superbounce") {
+      if (e.actor === id) {
+        const big = e.kind === "superbounce";
+        effect(235, big ? 1670 : 1030, 0.31, 0.08, "sine");
+        if (big) toast("Super bounce!");
+      }
+    } else if (e.kind === "bonus") {
       if (e.actor === id) {
         toast(powerNames[e.target]);
         effect(320, 1380, 0.24);

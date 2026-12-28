@@ -90,6 +90,13 @@ export const modes = [
     color: "#885aff",
     hint: "Chain rings and bank points at arches. Crashes cost half your unbanked points.",
   },
+  {
+    name: "Candy Carnival",
+    type: "Bounce race",
+    time: 100,
+    color: "#ff37a2",
+    hint: "Hit the mint spring pads. Land a dive on one for an extra kick!",
+  },
 ];
 export const ratings = [
   "Easy",
@@ -105,6 +112,7 @@ export const ratings = [
   "Hard",
   "Medium",
   "Hard",
+  "Medium",
 ];
 export const levels = ["Easy", "Normal", "Hard"];
 export function rules(input = {}) {
@@ -120,7 +128,21 @@ export function rules(input = {}) {
     time: [30, 60, 90, 120].includes(input?.time) ? input.time : 0,
   };
 }
-export const roster = ["Blaze", "Mochi", "Orbit", "Pickle", "Echo", "Frost"];
+export const roster = [
+  "Blaze",
+  "Mochi",
+  "Orbit",
+  "Pickle",
+  "Echo",
+  "Frost",
+  "Remix",
+  "Sunny",
+  "Chomp",
+  "Bao",
+  "Cosmo",
+  "Flare",
+  "Glitch",
+];
 export const events = [
   "Moon gravity",
   "Turbo feet",
@@ -155,8 +177,37 @@ export function mapFor(id, seed, options = {}) {
     floors.push({ x, z, w, d, kind });
   const pole = (x, z, r, s) => poles.push({ x, z, r, s });
   const ball = (x, z, travel, speed) => balls.push({ x, z, travel, speed });
-  const race = id < 2 || id === 7;
-  if (id >= 8) arenaFloors(id, floor);
+  const race = id < 2 || id === 7 || id === 13;
+  if (id === 13) {
+    // Alternate cake launches and slaloms. Every gap is also clearable
+    // with a normal jump if the player misses the trampoline.
+    const direction = rand() > 0.5 ? 1 : -1;
+    let edge = -6;
+    for (let i = 0; i < 13; i++) {
+      const wide = i === 0 || i === 12;
+      const x = wide
+        ? 0
+        : direction * [0, 1, 4, 3, 0, -3, -4, -2, 2, 4, 2, -1][i];
+      const d = wide ? 18 : i % 3 === 1 ? 19 : 14;
+      const w = wide ? 18 : 15 - difficulty - (i % 3 === 0 ? 2 : 0);
+      const z = edge + d / 2;
+      floor(x, z, w, d, i === 12 ? "goal" : "frosting");
+      edge += d;
+      const side = i % 2 === 1 ? -1 : 1;
+      if (i === 0 || (i % 3 === 0 && i < 12)) {
+        pads.push({ spring: true, x, z: edge - 2.5 });
+        pickups.push({ x: x + 4.25 * side, z: edge - 3.4 });
+      } else if (i % 3 === 1) {
+        pole(x + side * 2.1, z + 1, 4.42, side * (1.31 + rand() * 0.45));
+        pickups.push({ x: x - side * 3.8, z: z + 1.4 });
+      } else if (i < 12) {
+        ball(x, z - 2.85, w * 0.36, side * 1.72);
+        if (difficulty === 2) ball(x, z + 2, w * 0.31, -side * 2);
+        pads.push({ x: x - side * 2.7, z: edge - 2.8 });
+      }
+      edge += i % 3 === 0 ? 3.28 + difficulty * 0.2 : 1.34 + rand() * 0.64;
+    }
+  } else if (id >= 8) arenaFloors(id, floor);
   else if (id === 1) {
     // A chain of hairpins: long east/west paths connected by short landing pads.
     const mirror = rand() < 0.5 ? -1 : 1;
@@ -473,6 +524,33 @@ function driveBot(p, map, s) {
       if (h.z - p.z > 0 && h.z - p.z < 2.25 && spikeHeight(h, t + 0.25) > 0.05)
         jump = true;
     dash = jump && p.skill > 0.83;
+    if (map.id === 13) {
+      const pad = map.pads.find((a) => a.spring && a.z > p.z && a.z - p.z < 8);
+      if (pad) x = clamp((pad.x - p.x) * 0.72, -1, 1);
+      const roller = map.balls.find((b) => b.z - p.z > 0 && b.z - p.z < 8);
+      if (roller) {
+        const side =
+          ballX(roller, t + Math.min(0.8, (roller.z - p.z) / 8)) > f.x ? -1 : 1;
+        x = clamp((f.x + side * 3.45 - p.x) * 0.72, -1, 1);
+        if (
+          roller.z - p.z > 2.35 &&
+          roller.z - p.z < 3.46 &&
+          Math.abs(ballX(roller, t + 0.27) - p.x) < 2.15
+        )
+          jump = true;
+      }
+      if (next && remain < 0.54 && p.vz > 2.2) jump = true;
+      if (next && remain < 1.5) x = clamp(x, -0.43, 0.43);
+      if (next && remain < 0.84 && p.falls > 1 && p.ground) dash = jump = true;
+      if (
+        map.poles.some(
+          (h) =>
+            Math.abs(h.z - p.z) < 5 &&
+            beamDist(h, p.x, p.z + 1.9, angleOf(h, t + 0.21, 13)) < 1.12,
+        )
+      )
+        jump = true;
+    }
   } else if (map.id === 5 || map.id >= 8) {
     return botArena(p, map, s);
   } else if (map.id === 6) {
@@ -558,7 +636,7 @@ function driveBot(p, map, s) {
       !p.ground &&
       p.vy < 0 &&
       p.y > 0.5 &&
-      p.skill > 0.79 &&
+      (p.skill > 0.79 || (map.id === 13 && p.falls >= 2)) &&
       under(map, s, p.x, p.z) < 0,
   };
 }
@@ -845,6 +923,7 @@ function simulate({ map, state: s }, inputs) {
     if (p.ground) {
       p.support = idx;
       p.hasDived = false;
+      const slam = p.dive > 0;
       if (p.dive > 0) {
         burst(s, "land", p.x, p.z, p.id);
         p.dive = 0;
@@ -871,15 +950,31 @@ function simulate({ map, state: s }, inputs) {
           1.55,
           t + [1.35, 0.94, 0.64][map.settings.difficulty],
         );
-      if (
-        map.pads.some(
-          (a) => Math.abs(p.x - a.x) < 1.6 && Math.abs(p.z - a.z) < 1.2,
-        )
-      )
-        p.boost = 0.58;
+      for (const pad of map.pads) {
+        if (pad.spring) {
+          if (
+            len(p.x - pad.x, p.z - pad.z) > 2.13 ||
+            p.stun ||
+            p.z <= (p.lastBounce ?? -1)
+          )
+            continue;
+          p.lastBounce = pad.z + 2.14;
+          p.ground = false;
+          p.grace = p.buffer = 0;
+          p.vy = slam ? 15.6 : 13.6;
+          p.boost = slam ? 1.46 : 0.83;
+          p.cool = 0;
+          p.burst = 0;
+          p.hasDived = false;
+          if (slam) p.shield = true;
+          burst(s, slam ? "superbounce" : "bounce", p.x, p.z, p.id);
+        } else if (Math.abs(p.x - pad.x) < 1.6 && Math.abs(p.z - pad.z) < 1.2)
+          p.boost = 0.58;
+      }
     }
     if (p.y >= 0) p.best = Math.max(p.best, p.z);
     if (p.y < (map.id === 10 ? -1.85 : -5)) {
+      if (map.id === 13) p.lastBounce = -1;
       p.falls++;
       if (stocked(map.id)) p.lives--;
       if (p.hitBy >= 0 && t - p.hitAt <= 3) {
@@ -989,7 +1084,7 @@ export function makeTour(first, seed, size, length) {
     route.push(remaining[Math.floor(rand() * remaining.length)]);
   };
   if (length === 5) {
-    choose([0, 1, 7]);
+    choose([0, 1, 7, 13]);
     choose([8, 10]);
     choose([3, 6]);
     choose([5, 9]);

@@ -7,6 +7,7 @@ import {
   mapFor,
   rules,
   modes,
+  roster,
   clamp,
 } from "../src/world.js";
 import { clean } from "../src/profile.js";
@@ -87,7 +88,7 @@ export async function dispatch(db, msg, now = Date.now()) {
     return fail("Invalid room session.");
   const info = {
     name: clean(typeof msg.name === "string" ? msg.name : ""),
-    skin: index(msg.skin, 6),
+    skin: index(msg.skin, roster.length),
     trail: index(msg.trail, 5),
     hat: index(msg.hat, 4),
   };

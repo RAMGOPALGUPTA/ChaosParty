@@ -1,3 +1,14 @@
+import { loadProfile, flush, resolveSave } from "./cloud.js";
+import { claimTier } from "./profile.js";
+import { choosePilot } from "./view.js";
+import {
+  selectTrack,
+  clearTrack,
+  playChoice,
+  syncStatus,
+  accountPanel,
+  passPanel,
+} from "./ui.js";
 import {
   readInvite,
   inviteURL,
@@ -12,6 +23,7 @@ import { muteMusic } from "./soundtrack.js";
 import { theme, combat, stocked } from "./arenas.js";
 import { feedback } from "./feedback.js";
 import "./style.css";
+import "./carnival.css";
 import { market } from "./market.js";
 import { dailyGhost } from "./ghost.js";
 import { rallyPanel } from "./ui.js";
@@ -556,7 +568,7 @@ function cupStart() {
     round: 0,
     points: Array(8).fill(0),
     sequence: [
-      [0, 1, 7][seed() % 3],
+      [0, 1, 7, 13][seed() % 4],
       [3, 6][seed() % 2],
       [2, 4, 5][seed() % 3],
     ],
@@ -909,6 +921,7 @@ async function action(a) {
   }
   unlock();
   effect();
+  if (a === "play") a = playChoice();
   const [id, k] = a.split("-"),
     i = Number(k);
   if (
@@ -925,6 +938,47 @@ async function action(a) {
   )
     return market(a);
   switch (id) {
+    case "home":
+      clearTrack();
+      renderHome();
+      lobby(u.skin, u.hat);
+      break;
+    case "track":
+      selectTrack(i);
+      if (i === 3) rallyPanel();
+      if (i === 4) {
+        clearTrack();
+        renderHome();
+        return action("party");
+      }
+      break;
+    case "account":
+      accountPanel();
+      break;
+    case "retrysave":
+      await flush();
+      accountPanel();
+      break;
+    case "reconnectprofile":
+      location.reload();
+      break;
+    case "reloadsave":
+    case "keepsave":
+      resolveSave(id === "reloadsave");
+      clearTrack();
+      toHome();
+      break;
+    case "season":
+      passPanel();
+      break;
+    case "prize":
+      if (claimTier(i)) {
+        effect(380, 1440, 0.24);
+        renderHome();
+        passPanel();
+        toast("Reward claimed!");
+      }
+      break;
     case "invite":
       if (room && !host()) await share({ code: room.code });
       break;
@@ -981,7 +1035,7 @@ async function action(a) {
       );
       break;
     case "cut":
-      start([0, 7, 1][seed() % 3], false, 3);
+      start([0, 7, 1, 13][seed() % 4], false, 3);
       break;
     case "difficulty":
       u.difficulty = i;
@@ -999,6 +1053,7 @@ async function action(a) {
       modesPanel();
       break;
     case "mode":
+      clearTrack();
       u.mode = i;
       save();
       start(i);
@@ -1030,6 +1085,7 @@ async function action(a) {
       partyPanel(info);
       break;
     case "partymode":
+      clearTrack();
       u.mode = (u.mode + 1) % modes.length;
       save();
       partyPanel(info);
@@ -1235,11 +1291,19 @@ dialog.addEventListener("keydown", (e) => {
 });
 document.addEventListener("fullscreenchange", renderHome);
 controls(() => running() && !dialog.open, pause);
-resolution(u.hd);
-motion(u.blur);
-sound(u.sound && u.sfx);
-mix();
-function boot() {
+choosePilot((id, main) => {
+  if (dialog.open || match) return;
+  unlock();
+  effect();
+  if (main) locker();
+  else pick(id);
+});
+async function boot() {
+  await loadProfile(syncStatus);
+  resolution(u.hd);
+  motion(u.blur);
+  sound(u.sound && u.sfx);
+  mix();
   toHome();
   if (entry) {
     invitePanel(entry);

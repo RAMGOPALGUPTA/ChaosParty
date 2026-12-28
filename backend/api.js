@@ -1,3 +1,4 @@
+import { progress } from "./progress.js";
 import { allow, visitor } from "./traffic.js";
 import { dispatch } from "./rooms.js";
 import { shop } from "./shop.js";
@@ -9,6 +10,8 @@ export async function api(request, env) {
   };
   const json = (obj, status = 200) => Response.json(obj, { headers, status });
   try {
+    if (url.pathname === "/api/profile" && request.method === "GET")
+      return await progress(request, env, null, json);
     if (url.pathname === "/api/chaos")
       return json({
         version: 1,
@@ -47,6 +50,8 @@ export async function api(request, env) {
     }
     if (!msg || typeof msg !== "object" || Array.isArray(msg))
       return json({ error: "Invalid message." }, 400);
+    if (url.pathname === "/api/profile")
+      return await progress(request, env, msg, json);
     if (url.pathname === "/api/party") {
       if (!allow(visitor(request), msg.type))
         return json(

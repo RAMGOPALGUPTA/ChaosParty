@@ -8,6 +8,7 @@ import {
   COUNT,
   DT,
   modes,
+  roster,
   newMatch,
   step,
   clamp,
@@ -50,13 +51,13 @@ export function createGameServer({ path = ":memory:" } = {}) {
     }
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("X-Chaos-Release", "0.5.0");
+    res.setHeader("X-Chaos-Release", "0.6.0");
     if (url.pathname === "/healthz") {
       res.writeHead(200, {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
       });
-      return res.end(JSON.stringify({ status: "ok", release: "0.5.0" }));
+      return res.end(JSON.stringify({ status: "ok", release: "0.6.0" }));
     }
     if (url.pathname === "/api/chaos") {
       res.writeHead(200, {
@@ -259,7 +260,7 @@ export function createGameServer({ path = ":memory:" } = {}) {
           return fail("Room is full.");
         const info = {
           name: clean(typeof msg.name === "string" ? msg.name : ""),
-          skin: idx(msg.skin, 6),
+          skin: idx(msg.skin, roster.length),
           trail: idx(msg.trail, 5),
           hat: idx(msg.hat, 4),
         };

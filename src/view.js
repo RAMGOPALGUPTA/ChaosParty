@@ -1,3 +1,4 @@
+import { frosted, trampoline, candyPark } from "./candy.js";
 import { rallyScene } from "./rallyView.js";
 import { center } from "./rally.js";
 import { sky, scatter, shadows, speedPass } from "./surface.js";
@@ -16,7 +17,6 @@ import {
   shadow,
   discard,
   chibi,
-  plinth,
   lighting,
   mat,
 } from "./art.js";
@@ -85,26 +85,122 @@ let world,
   spin = false,
   drag = 0;
 function clear() {
-  if (world) discard(world);
+  if (world) {
+    if (world === greenRoom) world.removeFromParent();
+    else discard(world);
+  }
   scene.background = scene.environment = null;
   setSun?.(false);
   world = group(scene);
   arena = null;
+  lineup = [];
+  hero = null;
+  spin = false;
   camera.clearViewOffset();
+}
+let greenRoom,
+  wardrobe = [],
+  lineup = [],
+  hits = [],
+  selectPilot,
+  originX,
+  originY;
+export function choosePilot(callback) {
+  selectPilot = callback;
 }
 export function lobby(skin, hat = 0) {
   clear();
   scene.fog = null;
-  plinth(world);
-  hero = chibi(world, skin, false, hat);
-  if (context && quality) scatter(hero.g);
-  orbit = -0.26;
+  if (greenRoom) {
+    world.removeFromParent();
+    world = greenRoom;
+    scene.add(world);
+  } else greenRoom = world;
+  const deck = [11, 10, 7, 6, 8, 9, 12];
+  const existing = deck.indexOf(skin);
+  if (existing >= 0) deck[existing] = 6;
+  deck[3] = skin;
+  lineup = deck.map((id, i) => {
+    const item = i === 3 ? hat : 0;
+    const prior = wardrobe.find((p) => p.id === id && p.item === item);
+    if (prior) return prior;
+    const outfit = chibi(world, id, false, item);
+    if (context && quality) scatter(outfit.g);
+    const shade = shadow(world, 0, 0, 0, 1, 1);
+    shade.rotation.x = -1.35;
+    return { ...outfit, id, shade, item };
+  });
+  for (const old of wardrobe)
+    if (!lineup.includes(old)) {
+      discard(old.g);
+      old.shade.removeFromParent();
+    }
+  wardrobe = lineup;
+  hero = lineup[3];
+  orbit = 0.31;
+  hits = [];
+}
+function drawCast(w, h, time) {
+  const aspect = w / h,
+    portrait = aspect < 1.06,
+    clock = reducedMotion ? 0 : time;
+  const depth = 20;
+  camera.fov = 21;
+  camera.aspect = aspect;
+  camera.position.set(0, 0, depth);
+  camera.rotation.set(0, 0, 0);
+  camera.updateProjectionMatrix();
+  const focal = 1 / (2 * Math.tan((camera.fov * Math.PI) / 360));
+  hits = [];
+  for (let i = 0; i < lineup.length; i++) {
+    const { g, pose, id, shade } = lineup[i],
+      k = i - 3;
+    const main = k === 0,
+      phone = portrait && aspect < 0.74;
+    const visible = !portrait || Math.abs(k) <= (phone ? 1 : 2);
+    shade.visible = g.visible = visible;
+    if (!visible) continue;
+    const center = portrait ? 0.5 : 0.467;
+    const xx =
+      center +
+      (portrait
+        ? (phone ? 0.244 : 0.155) * k
+        : [-0.312, -0.209, -0.115, 0, 0.115, 0.202, 0.278][i]);
+    const foot = portrait
+      ? main
+        ? 0.622
+        : 0.574 - 0.016 * Math.abs(k)
+      : main
+        ? 0.721
+        : 0.688 - 0.018 * Math.abs(k);
+    const factor = portrait
+      ? Math.min(0.305, aspect * (phone ? 0.62 : 0.375))
+      : Math.min(0.442, aspect * 0.267);
+    const height = factor * [0.64, 0.68, 0.745, 1, 0.745, 0.644, 0.586][i];
+    const range = (2.78 * focal) / height;
+    const x = ((xx - 0.5) * aspect * range) / focal,
+      y = ((0.5 - foot) * range) / focal;
+    g.position.set(x, y, depth - range);
+    g.rotation.y = main
+      ? orbit + 0.078 * Math.sin(clock * 1.3)
+      : (xx - 0.5) * 0.64 +
+        Math.sign(k) * 0.125 +
+        0.095 * Math.sin(clock * 1.51 + i * 1.72);
+    g.rotation.x = 0.038;
+    g.scale.setScalar(id < 6 ? 0.875 : 1);
+    pose(clock + i * 1.31, 0, false, false, true);
+    shade.position.set(x, y + 0.02, depth - range - 0.34);
+    shade.scale.set(1.4, 0.87, 1);
+    hits.push({ x: xx * w, y: foot * h, h: height * h, id, main });
+  }
+  renderer.render(scene, camera);
 }
 canvas.onpointerdown = (e) => {
   if (!arena) {
     canvas.setPointerCapture(e.pointerId);
     spin = true;
-    drag = e.clientX;
+    drag = originX = e.clientX;
+    originY = e.clientY;
   }
 };
 canvas.onpointermove = (e) => {
@@ -112,6 +208,24 @@ canvas.onpointermove = (e) => {
     orbit += (e.clientX - drag) * 0.012;
     drag = e.clientX;
   }
+};
+canvas.onpointerup = (e) => {
+  if (
+    spin &&
+    !arena &&
+    Math.hypot(e.clientX - originX, e.clientY - originY) < 8
+  ) {
+    const hit = hits
+      .filter(
+        (o) =>
+          Math.abs(o.x - e.clientX) < o.h * 0.39 &&
+          e.clientY < o.y &&
+          e.clientY > o.y - o.h,
+      )
+      .sort((a, b) => Math.abs(a.x - e.clientX) - Math.abs(b.x - e.clientX))[0];
+    if (hit) selectPilot?.(hit.id, hit.main);
+  }
+  spin = false;
 };
 canvas.onlostpointercapture = () => (spin = false);
 function startSize() {
@@ -139,6 +253,7 @@ function platform(parent, f, i, map) {
     g = group(parent, x, 0, -z);
   const c = map.id === 0 && i % 3 === 2 ? "#43d4ee" : colors[map.id],
     base = inks[map.id];
+  if (map.id === 13) return frosted(g, f, i);
   if (map.id >= 8) return stageFloor(g, f, i);
   if (kind === "disc") {
     cyl(g, base, 0, -0.83, 0, 12.5, 1.24, 80, 11.55);
@@ -645,7 +760,8 @@ export function course(map) {
   const stars = map.pickups.map((p) =>
     medal(world, "#ffca00", p.x, 1, -p.z, 0.54),
   );
-  map.pads.forEach((p) => pad(world, p));
+  map.pads.forEach((p) => (p.spring ? trampoline(world, p) : pad(world, p)));
+  if (map.id === 13) candyPark(world, map);
   if (map.id < 8) scenery(world, map);
   const marker = group(world);
   shape(
@@ -907,25 +1023,7 @@ export function draw(time, dt, state, ids) {
     h = innerHeight;
   if (!arena) {
     if (!hero) return;
-    const mobile = w / h < 0.81;
-    const ratio = Math.min(1, w / h / 1.34);
-    camera.aspect = w / h;
-    camera.fov = 27;
-    const size = mobile ? Math.min(0.31, (w / h) * 0.68) : 0.556 * ratio;
-    const dist = 2.99 / (2 * Math.tan((Math.PI * camera.fov) / 360) * size);
-    camera.position.set(0, 1.31 + dist * 0.166, dist);
-    camera.lookAt(0, 1.31, 0);
-    camera.setViewOffset(
-      w,
-      h,
-      (mobile ? 0 : -0.196) * w,
-      (mobile ? 0.074 : 0.015) * h,
-      w,
-      h,
-    );
-    hero.g.rotation.y = orbit + 0.09 * Math.sin(time * 1.6);
-    hero.pose(time, 0, false, false, true);
-    renderer.render(scene, camera);
+    drawCast(w, h, time);
     return;
   }
   arena.local = ids;

@@ -1,3 +1,5 @@
+import { cloud } from "./cloud.js";
+import { save, tiers } from "./profile.js";
 import { portal, asset } from "./platform.js";
 import { targetText } from "./invite.js";
 import {
@@ -119,12 +121,10 @@ export const btn = (id, body, css = "", label = "") =>
   body +
   "</button>";
 const coin = '<span class="coin">' + icon("Star", "currentColor") + "</span>";
-const mini = (i) =>
-  '<span class="mini" style="--a:' +
-  skins[i][0] +
-  ";--b:" +
-  skins[i][1] +
-  '"><i></i></span>';
+const sprite = (i) =>
+  `style="--col:${((i % 4) * 100) / 3}%;--row:${(Math.floor(i / 4) * 100) / 3}%"`;
+const loot = (i) => `<i aria-hidden="true" class="loot" ${sprite(i)}></i>`;
+const mini = (i) => `<i aria-hidden="true" class="portrait" ${sprite(i)}></i>`;
 const choice = (id, title, desc, ic, color, checked = false) =>
   btn(
     id,
@@ -153,101 +153,155 @@ export const panel = (title, html, exit = "close") => {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 };
-const topIcon = (id, ic, label) => btn(id, icon(ic), "tile", label);
-const tab = (id, ic, color, label) =>
-  btn(
-    id,
-    '<span class="tile ' +
-      color +
-      '">' +
-      icon(ic, ic === "Trophy" ? "#ffdb12" : "currentColor") +
-      "</span>" +
-      label,
-    "tab",
+export const tracks = [
+  ["Battle Royale", "Last standing", 12, 4],
+  ["Party Rounds", "Knockout", 5, "cut"],
+  ["Race Day", "Candy Carnival", 14, 13],
+  ["Rally Rush", "Long race", 15, 11],
+  ["Custom", "With friends", 10, "party"],
+];
+let queue;
+export function selectTrack(index) {
+  if (!tracks[index]) return;
+  queue = index;
+  const target = tracks[index][3];
+  if (typeof target === "number") {
+    u.mode = target;
+    save();
+  }
+  renderHome();
+}
+export function clearTrack() {
+  queue = undefined;
+}
+export function playChoice() {
+  const track = tracks[queue];
+  return track && typeof track[3] === "string" ? track[3] : "play";
+}
+const levelText = () => 1 + Math.floor(u.xp / 250);
+const statusText = () =>
+  ({
+    local: u.name,
+    guest: "Sign in",
+    loading: "Connecting",
+    unavailable: "Offline",
+    offline: "Retry save",
+    saving: "Saving…",
+    conflict: "Check save",
+    saved: u.name,
+  })[cloud.state];
+export function syncStatus() {
+  const tag = $("#syncStatus");
+  if (tag) tag.textContent = statusText();
+  if (dialog.open && $("#cloudState")) accountPanel();
+}
+const accountLink = (text, path) =>
+  `<a class="accountLink" target="_top" href="/${path}-with-chatgpt?return_to=%2F">${text}</a>`;
+export function accountPanel() {
+  if (cloud.state === "local") return profile();
+  let body = "";
+  if (cloud.signed) {
+    body = `<div class="identity">${mini(u.skin)}<div>${u.name}<small>Level ${levelText()} · ${u.games} rounds</small></div></div>`;
+    if (cloud.state === "conflict") {
+      body +=
+        "<p>Another tab or device has a newer save. Choose the copy to keep. This replaces the other copy.</p>" +
+        btn("reloadsave", "Load the cloud save", "solid blue") +
+        btn("keepsave", "Keep this device’s progress", "small");
+    } else if (cloud.state === "offline")
+      body +=
+        "<p>Your last change hasn’t synced yet. Keep this tab open until it saves.</p>" +
+        btn("retrysave", "Try again", "solid blue") +
+        accountLink("Sign in again", "signin");
+    else
+      body += `<p>${cloud.state === "saved" ? "Progress saved to your account." : "Saving changes…"} Your level, rewards, records and outfits follow you across devices. Sound, graphics and ghost replays stay on this device.</p>`;
+    body += btn("profile", "Edit nickname", "small");
+    if (cloud.state === "saved") body += accountLink("Sign out", "signout");
+  } else if (cloud.state === "unavailable") {
+    body =
+      "<p>Couldn’t check your account. Your guest save is on this device.</p>" +
+      btn("reconnectprofile", "Reload game", "solid gold") +
+      btn("profile", "Edit nickname", "small");
+  } else {
+    body =
+      `<div class="identity">${mini(u.skin)}<div>${u.name}<small>Guest · Level ${levelText()} · ${u.games} rounds</small></div></div><p>Sign in with ChatGPT to keep your progress across devices. Choose <b>Google</b> or <b>email</b> on the next screen. New players can create an account there.</p>` +
+      accountLink("Sign in or sign up", "signin") +
+      "<small>A new save starts with this guest’s progress. Returning players load their existing save. Your guest profile stays on this device.</small>" +
+      btn("profile", "Edit guest nickname", "small") +
+      btn("close", "Keep playing as guest", "small");
+  }
+  panel("Player account", '<div id="cloudState"></div>' + body);
+}
+export function passPanel() {
+  panel(
+    "Season 1 · Chaos Pass",
+    `<p>Play any event to earn XP. Claim each free reward once. Your current total is ${u.xp.toLocaleString()} XP.</p>` +
+      tiers
+        .map(({ xp, coins, spins }, i) => {
+          const have = u.pass.includes(i),
+            available = u.xp >= xp;
+          return `<div class="tier">${loot(spins ? 9 : 6)}<div>${coins ? coins + " coins" : spins + " free spins"}<small>${xp} XP</small></div>${have ? icon("CheckCheck") : available ? btn("prize-" + i, "Claim", "small gold") : icon("LockKeyhole")}</div>`;
+        })
+        .join(""),
   );
+}
 export function renderHome() {
   today();
-  const name = u.name,
-    level = 1 + Math.floor(u.xp / 250);
-  home.innerHTML =
-    '<div class="bar">' +
+  const current = queue ?? tracks.findIndex((t) => t[3] === u.mode);
+  const tier = tiers.findIndex((v, i) => !u.pass.includes(i));
+  const next = tiers[tier];
+  const target = next?.xp ?? tiers.at(-1).xp;
+  const progress = Math.min(100, (100 * u.xp) / target);
+  const wallet = (n, id, i, label) =>
     btn(
-      "profile",
-      mini(u.skin) +
-        '<div class="nick"><div>' +
-        name +
-        " " +
-        icon("Pencil") +
-        "</div><span>LV " +
-        level +
-        '<i><b style="width:' +
-        (u.xp % 250) / 2.5 +
-        '%"></b></i></span></div>',
-      "profile",
-      "Edit profile",
-    ) +
-    '<div class="corner">' +
-    btn(
-      "shop",
-      coin + u.coins + "<b>" + icon("Plus") + "</b>",
-      "wallet",
-      "Coins and shop",
-    ) +
-    topIcon(
-      "sound",
-      u.sound ? "Volume2" : "VolumeX",
-      u.sound ? "Mute sound" : "Enable sound",
-    ) +
-    topIcon("settings", "Settings", "Settings") +
-    "</div></div>" +
-    '<div class="actions"><img src="' +
-    asset("logo.webp") +
-    '" alt="Chaos Party" draggable="false">' +
-    btn(
-      "play",
-      icon("Play", "currentColor") +
-        "<span>Play<small>" +
-        modes[u.mode].name +
-        "</small></span>",
-      "big gold quickplay",
-    ) +
-    '<div class="duo">' +
-    btn("party", icon("UsersRound", "currentColor") + "Party", "big violet") +
-    btn("modes", icon("Grid2X2") + "Modes", "big blue") +
-    "</div>" +
-    '<div class="seriesrow">' +
-    btn("rallies", icon("Flag") + "Rally", "seriesbutton racebtn") +
-    btn("tourmenu", icon("Trophy", "#ffda33") + "Tournaments", "seriesbutton") +
-    "</div>" +
-    "</div>" +
-    '<div class="carousel">' +
-    btn("prev", icon("ChevronLeft"), "cycle", "Previous character") +
-    btn("next", icon("ChevronRight"), "cycle", "Next character") +
-    "</div>" +
-    '<div class="pilot">' +
-    roster[u.skin] +
-    "</div>" +
-    "<nav>" +
-    tab("shop", "ShoppingBag", "skybag", "Shop") +
-    tab("locker", "Shirt", "rose", "Locker") +
-    tab("records", "Trophy", "amber", "Records") +
-    tab("quests", "CalendarCheck", "mint", "Quests") +
-    "</nav>" +
-    '<div class="help">' +
-    btn(
-      "help",
-      icon("Gamepad2") + "<span>How to play</span>",
-      "manual",
-      "How to play",
-    ) +
-    (!portal && document.fullscreenEnabled
-      ? topIcon(
-          "full",
-          document.fullscreenElement ? "Minimize" : "Maximize",
-          "Toggle fullscreen",
-        )
-      : "") +
-    "</div>";
+      id,
+      loot(i) + "<b>" + n.toLocaleString() + "</b>" + icon("Plus"),
+      "purse",
+      label,
+    );
+  const sign =
+    cloud.state === "guest"
+      ? "Sign in or sign up with Google or email via ChatGPT"
+      : "Player account";
+  home.innerHTML = `
+ <div class="cp-header">
+   <img class="brand" alt="Chaos Party" src="${asset("brand.webp")}" draggable="false">
+   <div class="cp-nav">
+   ${btn("home", icon("House", "currentColor") + "Home", "navtab now")}
+   ${btn("modes", loot(10) + "Play", "navtab", "All maps and difficulty")}
+   ${btn("season", loot(5) + "Pass", "navtab")}
+   ${btn("locker", loot(11) + "Locker", "navtab")}
+   ${btn("shop", icon("ShoppingBag", "currentColor") + "Shop", "navtab")}
+   </div>
+   <div class="cp-wallet">${wallet(u.coins, "shop", 6, "Coins · Shop")}${wallet(u.spins + u.extra, "wheel", 9, "Free spins")}</div>
+   ${btn("account", mini(u.skin) + `<span><b id="syncStatus">${statusText()}</b><small>Level ${levelText()}</small><i class="lvl"><i style="width:${(u.xp % 250) / 2.5}%"></i></i></span>`, "profileBtn", sign)}
+ </div>
+ <div class="cp-side">
+ ${[
+   ["tourmenu", 0, "Events"],
+   ["dailyTour", 1, "Daily"],
+   ["quests", 2, "Missions"],
+   ["party", 3, portal ? "Local" : "Friends"],
+   ["records", 4, "Records"],
+ ]
+   .map(([action, n, label]) => btn(action, loot(n) + label, "railbtn"))
+   .join("")}
+ </div>
+ <div class="cp-right">
+ ${btn(
+   "season",
+   `<span class="seasonTitle">${loot(5)}<span>Season 1<b>Chaos Pass</b></span>${loot(12)}</span>
+ <span class="passbar"><i style="width:${progress}%"></i><span>${next ? Math.min(u.xp, target) + " / " + target + " XP" : "Complete!"}</span></span>
+ <span class="passitems">${[8, 6, 9].map((i) => `<span>${loot(i)}</span>`).join("")}${next && u.xp >= target ? "<em>Claim!</em>" : ""}</span>`,
+   "seasonBtn",
+ )}
+ ${btn("mode-13", "<span>New map!</span><b>Candy Carnival</b>", "newMap", "Play Candy Carnival")}
+ </div>
+ <div class="cp-dock"><div class="cp-events">
+ ${tracks.map(([title, subtitle, ic], i) => btn(current < 0 && i === 2 ? "play" : "track-" + i, loot(ic) + `<span>${current < 0 && i === 2 ? "Quick Play" : title}</span><small>${current < 0 && i === 2 ? modes[u.mode].name : subtitle}</small>`, "cp-track" + (i === current || (i === 2 && current < 0) ? " active" : ""))).join("")}
+ </div>
+ ${btn("play", "PLAY" + icon("Play", "currentColor"), "startBtn", current < 0 ? "Play " + modes[u.mode].name : "Play " + tracks[current][0])}
+ </div>
+ <div class="utility">${btn("settings", icon("Settings"), "utilBtn", "Settings")}${btn("sound", icon(u.sound ? "Volume2" : "VolumeX"), "utilBtn", u.sound ? "Mute" : "Unmute")}${btn("help", icon("Info"), "utilBtn", "How to play")}${!portal && document.fullscreenEnabled ? btn("full", icon(document.fullscreenElement ? "Minimize" : "Maximize"), "utilBtn", "Fullscreen") : ""}</div>`;
 }
 export function modesPanel() {
   panel(
@@ -259,7 +313,7 @@ export function modesPanel() {
         )
         .join("") +
       "</div><small>Choose difficulty, then tap a map to play. Map ratings show the base challenge.</small>" +
-      [11, 12, 9, 8, 10, 5, 0, 1, 2, 3, 4, 6, 7]
+      [13, 11, 12, 9, 8, 10, 5, 0, 1, 2, 3, 4, 6, 7]
         .map((i) => {
           const m = modes[i];
           return choice(
@@ -280,6 +334,7 @@ export function modesPanel() {
               "Mountain",
               "Flag",
               "Zap",
+              "Star",
             ][i],
             m.color,
             u.mode === i,
@@ -410,7 +465,7 @@ export function settings() {
         "Info",
         "#5a46c7",
       ) +
-      '<p class="credit">Chaos Party v0.5 · © 2026 Ram Gopal Gupta<br>All rights reserved · <a href="' +
+      '<p class="credit">Chaos Party v0.6 · © 2026 Ram Gopal Gupta<br>All rights reserved · <a href="' +
       asset("third-party.txt") +
       '" target="_blank" rel="noopener">Third-party licenses</a></p>',
   );
@@ -419,9 +474,9 @@ export function locker() {
   panel(
     "Locker",
     '<h2>Characters</h2><div class="closet">' +
-      roster
-        .map((name, i) =>
-          btn("skin-" + i, mini(i) + name, u.skin === i ? "chosen" : ""),
+      [6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5]
+        .map((i) =>
+          btn("skin-" + i, mini(i) + roster[i], u.skin === i ? "chosen" : ""),
         )
         .join("") +
       '</div><h2>Trails <span class="balance">' +
@@ -516,7 +571,9 @@ export function records(board) {
             )
             .join("")
         : "") +
-      "<p>Personal stats and cosmetics are saved in this browser.</p>",
+      (cloud.signed
+        ? "<p>Check your account in the lobby for your latest save status.</p>"
+        : "<p>Personal stats and cosmetics are saved in this browser.</p>"),
   );
 }
 export function daily() {
@@ -587,9 +644,16 @@ export function help(two = false) {
 export function profile() {
   panel(
     "Player profile",
-    (portal
+    (cloud.state === "local"
       ? ""
-      : "<p>Choose a nickname. Other players can see it when you play online.</p>") +
+      : btn(
+          "account",
+          cloud.signed ? "Cloud save" : "Sign in or sign up",
+          "small blue",
+        )) +
+      (portal
+        ? ""
+        : "<p>Choose a nickname. Other players can see it when you play online.</p>") +
       '<label for="name">Display name</label><input id="name" maxlength="14" value="' +
       u.name +
       '" autocomplete="off"><p>Level ' +
@@ -813,7 +877,7 @@ export function tournaments() {
       btn("party", "Play with friends", "small") +
       "<small>Difficulty · " +
       levels[u.difficulty] +
-      " · Change in Modes</small>",
+      " · Change under Play</small>",
   );
 }
 
@@ -888,10 +952,10 @@ export function invitePanel(invite) {
 export function privacyPanel() {
   panel(
     "Your game data",
-    "<h2>Saved on this device</h2><p>This browser stores your nickname, controls, cosmetics, earned coins, records and Daily Canyon ghost. Clearing site data removes them.</p>" +
+    "<h2>Saved on this device</h2><p>This browser stores guest progress, device settings and your Daily Canyon ghost. Clearing site data removes these and any pending changes that have not yet synced.</p>" +
       (portal
         ? ""
-        : "<h2>Playing online</h2><p>Use a nickname and keep personal details out of it. The server receives your nickname, character, actions and match results. Players in the same room can see your name and gameplay. A dedicated server can show recent winners.</p><p>Hosted rooms expire after 15 minutes of inactivity. The server clears expired rooms when new rooms open. Anyone with your room code or invite can join a waiting room with open slots.</p><p>Rally links share the course, difficulty and target result. Share only with people you choose. The shop may set a browser cookie for your wallet.</p>") +
+        : "<h2>Account saves</h2><p>When you sign in through ChatGPT, this site stores your profile against a site-specific account identifier. Sound, graphics and ghost runs stay local. Guest saves and account saves are separate. The game never asks for your password.</p><h2>Playing online</h2><p>Use a nickname and keep personal details out of it. The server receives your nickname, character, actions and match results. Players in the same room can see your name and gameplay. A dedicated server can show recent winners.</p><p>Hosted rooms expire after 15 minutes of inactivity. The server clears expired rooms when new rooms open. Anyone with your room code or invite can join a waiting room with open slots.</p><p>Rally links share the course, difficulty and target result. Share only with people you choose. The shop may set a browser cookie for your wallet.</p>") +
       btn("settings", "Back to settings", "small"),
     "settings",
   );

@@ -1,0 +1,740 @@
+body:not(.playing) #sky {
+  background: #605ade url("/carnival.webp") center center/100% 100% no-repeat;
+}
+.playing.candy #sky {
+  background: linear-gradient(
+    #11b5fc 0%,
+    #9aefff 43%,
+    #fff9df 57%,
+    #ff75cc 100%
+  );
+  filter: none;
+}
+#home {
+  --u: min(1vw, 1.82vh);
+  --edge: #bbdbff;
+  --letter: 0 0.09em 0.01em #180d42, 0 0.11em 0.18em #10052c;
+  --glass: linear-gradient(147deg, #412575f7, #191644f5 53%, #323386f7);
+  --lip:
+    inset 0 0.16em 0.12em #ffffff34, inset 0 -0.14em 0.4em #32cdff42,
+    0 0.18em 0.2em #26066475;
+  color: white;
+  text-shadow: var(--letter);
+  font-size: clamp(12px, 1.29 * var(--u), 28px);
+}
+#home button {
+  color: inherit;
+  text-shadow: inherit;
+  font-weight: 400;
+}
+#home small {
+  color: inherit;
+}
+#home b {
+  font-weight: 400;
+}
+.portrait,
+.loot {
+  display: inline-block;
+  flex: none;
+  width: 2em;
+  aspect-ratio: 1;
+  background-image: url("/prizes.webp");
+  background-position: var(--col) var(--row);
+  background-size: 400% 400%;
+  background-repeat: no-repeat;
+  vertical-align: middle;
+}
+.portrait {
+  background-image: url("/faces.webp");
+}
+.cp-header,
+.cp-nav,
+.cp-wallet,
+.cp-side,
+.cp-dock,
+.cp-events,
+.utility {
+  display: flex;
+  align-items: center;
+}
+.cp-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 9.55%;
+  padding: 0 1.4% 0 19%;
+  background: linear-gradient(180deg, #10103bee, #18124c99);
+  border-bottom: 2px solid #778ef19c;
+  box-shadow: 0 0.25em 1em #24127365;
+  gap: 1%;
+}
+.brand {
+  position: absolute;
+  top: 2%;
+  left: 1.6%;
+  width: 16.2%;
+  height: 151%;
+  object-fit: contain;
+  transform: rotate(-3deg);
+  filter: drop-shadow(0 0.19em #140c38a1);
+}
+.cp-nav {
+  height: 100%;
+  width: 48%;
+  align-items: stretch;
+}
+.navtab {
+  flex-direction: column;
+  flex: 1;
+  gap: 0;
+  line-height: 1.02;
+  border: 2px solid transparent;
+  padding-bottom: 0.12em;
+}
+.navtab svg {
+  font-size: 1.38em;
+  color: #cfb8ff;
+  filter: drop-shadow(0 2px #512881);
+  margin-bottom: 0.09em;
+}
+.navtab:last-child svg {
+  fill: #b59afa;
+  stroke: #684db9;
+}
+.navtab .loot {
+  width: 1.8em;
+}
+.navtab.now {
+  border-color: #cc8cff;
+  border-radius: 1em;
+  background: radial-gradient(
+    ellipse at bottom,
+    #eb39e4,
+    #7421a87a 42%,
+    #17143aaf 86%
+  );
+  box-shadow: inset 0 -3px 7px #de29ff;
+}
+.cp-wallet {
+  margin-left: auto;
+  gap: 1.35em;
+  padding-inline: 0.72em;
+}
+.purse {
+  background: linear-gradient(#090b31, #262150);
+  border: 1.5px solid #776dcc;
+  border-radius: 5em;
+  height: 1.93em;
+  min-width: 5.5em;
+  padding-right: 0.12em;
+  gap: 0.54em;
+  box-shadow:
+    inset 0 0.16em 0.16em #0703229e,
+    0 1px 0 #aebaff;
+}
+.purse .loot {
+  margin-left: -0.74em;
+  width: 2.33em;
+  transform: rotate(-8deg);
+}
+.purse b {
+  font: 900 1em Nunito;
+  min-width: 1.75em;
+}
+.purse svg {
+  color: white;
+  stroke-width: 4.2;
+  padding: 0.21em;
+  width: 1.59em;
+  height: 1.59em;
+  border-radius: 50%;
+  background: linear-gradient(#f681ff, #b915f8);
+  box-shadow: inset 0 2px 2px #ffffff81;
+}
+.purse:last-child svg {
+  background: linear-gradient(#ff9186, #fc2960);
+}
+.profileBtn {
+  gap: 0.56em;
+  text-align: left;
+  max-width: 20%;
+  justify-content: flex-start;
+}
+.profileBtn .portrait {
+  width: 2.82em;
+  box-shadow: 0 0.13em 0.25em #1d0a5a;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background-color: #ffb435;
+}
+.profileBtn > span {
+  min-width: 0;
+  width: 6em;
+}
+.profileBtn b {
+  max-width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  display: block;
+  line-height: 1.24;
+}
+.profileBtn small {
+  font-size: 0.712em;
+  line-height: 1.2;
+}
+.lvl,
+.lvl i {
+  display: block;
+  background: #171334;
+  border-radius: 1em;
+  height: 0.34em;
+}
+.lvl {
+  margin-top: 0.16em;
+  box-shadow: 0 1px #6d5fbf;
+}
+.lvl i {
+  background: linear-gradient(#fff799, #ffa30d);
+}
+.cp-side {
+  position: absolute;
+  top: 18%;
+  left: 1%;
+  width: 7.25%;
+  height: 50.6%;
+  flex-direction: column;
+  gap: 2.1%;
+}
+.railbtn,
+.seasonBtn,
+.newMap,
+.cp-track,
+.utilBtn {
+  background: var(--glass);
+  box-shadow: var(--lip);
+  border: max(1.4px, 0.115em) solid var(--edge);
+  border-radius: 0.95em;
+}
+.railbtn {
+  width: 100%;
+  flex: 1;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+  border-color: #e6c6ff;
+  line-height: 1.1;
+  font-size: 0.92em;
+  background: linear-gradient(140deg, #4c286df2, #1c133fef 62%, #3d1f66f5);
+}
+.railbtn:nth-child(-n + 2) {
+  transform: rotate(3deg);
+}
+.railbtn:nth-child(n + 4) {
+  transform: rotate(-3deg);
+}
+.railbtn .loot {
+  width: 2.28em;
+  filter: drop-shadow(0 0.08em #120a30);
+}
+.cp-right {
+  width: 20.1%;
+  height: 50.1%;
+  right: 1.35%;
+  top: 13.2%;
+  position: absolute;
+  transform: rotate(-2.7deg);
+  display: flex;
+  flex-direction: column;
+  gap: 6.3%;
+}
+.seasonBtn,
+.newMap {
+  width: 100%;
+  flex-direction: column;
+  position: relative;
+}
+.seasonBtn {
+  height: 51%;
+  padding: 2% 6% 4%;
+  justify-content: space-between;
+  gap: 0;
+  border-bottom-color: #39eeff;
+  box-shadow:
+    var(--lip),
+    0 0.1em 0.5em #1bc5ff;
+}
+.seasonTitle,
+.passitems {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.seasonTitle {
+  height: 39%;
+  text-align: left;
+  line-height: 1.05;
+  font-size: 1.19em;
+}
+.seasonTitle b {
+  color: #ffdc3e;
+  display: block;
+}
+.seasonTitle i:first-child {
+  width: 3.23em;
+  margin: -0.24em 0 0 -0.76em;
+  transform: rotate(-10deg);
+}
+.seasonTitle i:last-child {
+  width: 2.1em;
+  margin: -2.06em -0.45em 0 0;
+  transform: rotate(18deg);
+}
+.passbar {
+  width: 100%;
+  height: 15.3%;
+  background: #251139;
+  border: 2px solid #9665da;
+  box-shadow: inset 0 0.1em 0.2em #0e053284;
+  border-radius: 5em;
+  display: grid;
+  align-items: center;
+  position: relative;
+}
+.passbar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(#f8baff, #c21dff);
+  border-radius: 5em;
+}
+.passbar span {
+  z-index: 1;
+  font-size: 0.86em;
+  line-height: 1;
+}
+.passitems {
+  height: 36%;
+  gap: 7%;
+  justify-content: space-between;
+}
+.passitems > span {
+  width: 28%;
+  height: auto;
+  max-height: 100%;
+  aspect-ratio: 1.1;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #4239ad, #19123c);
+  border: 0.104em solid #9d98ff;
+  border-radius: 0.58em;
+  box-shadow: inset 0 -0.12em 0.5em #8377ff88;
+}
+.passitems > span:nth-child(2) {
+  background: linear-gradient(145deg, #bd41fc, #6424aa);
+  border-color: #fea6ff;
+}
+.passitems i {
+  width: 74%;
+  height: auto;
+  max-height: 100%;
+}
+.passitems em,
+.newMap span {
+  background: #580c46;
+  padding: 0.11em 0.61em 0.2em;
+  border-radius: 0 1em 1em 0;
+  color: #fff798;
+  font-size: 0.93em;
+  font-style: normal;
+}
+.passitems em {
+  position: absolute;
+  bottom: 1%;
+  right: -1em;
+  transform: rotate(-8deg);
+  background: #ef1862;
+  border: 2px solid gold;
+  border-radius: 1em;
+}
+.newMap {
+  height: 42%;
+  align-items: flex-start;
+  justify-content: flex-end;
+  text-align: left;
+  gap: 0.18em;
+  background:
+    linear-gradient(0deg, #70085ccf, #ae0d703b 44%, transparent 66%),
+    url("/candy.webp") center/cover no-repeat;
+  border: 0.16em solid #f5ebff;
+  box-shadow:
+    var(--lip),
+    0 0 0.55em #ce59ff;
+  overflow: hidden;
+  transform: rotate(1deg);
+  padding-bottom: 3%;
+}
+.newMap b {
+  padding-left: 0.43em;
+  font-size: 1.46em;
+  line-height: 1.1;
+}
+.cp-dock {
+  position: absolute;
+  left: 2.1%;
+  right: 1.65%;
+  top: 74.5%;
+  height: 13.8%;
+  gap: 1.8%;
+  align-items: end;
+}
+.cp-events {
+  flex: 1;
+  height: 92%;
+  gap: 1.22%;
+  align-items: stretch;
+}
+.cp-track {
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0;
+  transform: skew(-3deg);
+  border-bottom-color: #3aeeff;
+  border-radius: 1.02em;
+  background: linear-gradient(155deg, #49388eff, #171340f5 66%, #183078f5);
+  box-shadow:
+    var(--lip),
+    0 0.1em 0.32em #0eb3ffcb;
+  line-height: 1.18;
+  white-space: nowrap;
+}
+.cp-track span,
+.cp-track small,
+.cp-track i {
+  transform: skew(3deg);
+}
+.cp-track small {
+  font-size: 0.75em;
+  line-height: 1.3;
+  margin-top: 0.11em;
+}
+.cp-track .loot {
+  width: 2.16em;
+  margin-bottom: 0.05em;
+}
+.cp-track.active {
+  background: radial-gradient(ellipse at top, #bb514d, #5d2037 57%, #390d39);
+  border-color: #fff380;
+  box-shadow:
+    inset 0 0 0.84em #ff6a00,
+    inset 0 0 0.15em 0.115em #ffb717,
+    0 0 0.21em #fff,
+    0 0 0.63em 0.2em #ff9000;
+}
+.startBtn {
+  position: relative;
+  width: 22.7%;
+  height: 104%;
+  transform: rotate(-4.7deg) skew(-8deg);
+  transform-origin: left bottom;
+  bottom: 12%;
+  border: clamp(2px, 0.28vw, 6px) solid #fffbd3;
+  border-radius: 0.38em;
+  gap: 0.2em;
+  background: linear-gradient(
+    165deg,
+    #fff890,
+    #ffdb28 37%,
+    #ffac00 78%,
+    #ffdb4a
+  );
+  box-shadow:
+    inset 0 0 0.18em #fff5a2,
+    0 0.077em #fc830e,
+    0 0.155em #a83c14,
+    0 0.21em 0.28em #9219428c,
+    0 0 0.25em #fff07b;
+  font-size: min(4.45vw, 8.3vh);
+  letter-spacing: 0.025em;
+}
+#home .startBtn {
+  color: #251130;
+  text-shadow: 0 0.027em #fff59d;
+}
+.startBtn svg {
+  width: 0.63em;
+  height: 0.63em;
+  filter: drop-shadow(0 0.024em #ffe681);
+}
+.utility {
+  position: absolute;
+  left: 2%;
+  bottom: 2%;
+  gap: 0.44em;
+}
+.utilBtn {
+  width: 2.18em;
+  height: 2.15em;
+  border-radius: 50%;
+  border-color: #fff9;
+}
+.tier,
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 0.78em;
+  background: #eee6ff;
+  border-radius: 0.8em;
+  padding: 0.57em 0.72em;
+}
+.tier > *:last-child {
+  margin-left: auto;
+  margin-bottom: 0;
+}
+.identity .portrait {
+  width: 3.42em;
+}
+.accountLink {
+  pointer-events: auto;
+  background: linear-gradient(#9056ff, #5529d5);
+  color: white;
+  text-shadow: 0 2px #290f87;
+  border: 2px solid #371589;
+  border-radius: 1em;
+  box-shadow: 0 3px #290f87;
+  padding: 0.65em;
+  text-align: center;
+  text-decoration: none;
+}
+.closet .portrait {
+  width: 3.3em;
+}
+dialog {
+  border-color: #342064;
+  box-shadow:
+    0 0 0 2px #cdaaff,
+    0 7px 0 #342064,
+    0 1.5em 2em #160b4477;
+}
+dialog header {
+  background: linear-gradient(120deg, #4529a5, #7f32e3, #d54efb);
+}
+@media (max-aspect-ratio: 1.37) {
+  .cp-right {
+    height: 43%;
+    top: 18%;
+  }
+  .cp-header {
+    height: 8.7%;
+  }
+  .cp-dock {
+    height: 12%;
+    top: 74%;
+  }
+  .cp-side {
+    height: 46%;
+    top: 21%;
+  }
+}
+@media (min-aspect-ratio: 2.05) {
+  .cp-right {
+    width: 18%;
+  }
+  .cp-side {
+    width: 6.5%;
+  }
+}
+@media (max-aspect-ratio: 1.06) {
+  #home {
+    font-size: clamp(13px, 2.28vw, 20px);
+  }
+  body:not(.playing) #sky {
+    background-size: auto 100%;
+  }
+  .cp-header {
+    height: 15%;
+    padding: 0 2% 7vh 34%;
+    gap: 4%;
+    justify-content: flex-end;
+  }
+  .cp-nav {
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 48%;
+    width: 100%;
+    background: #17124488;
+  }
+  .navtab {
+    font-size: 1.03em;
+  }
+  .brand {
+    width: 29%;
+    height: 60%;
+    top: -1%;
+    left: 2%;
+  }
+  .cp-wallet {
+    margin: 0;
+    gap: 1.24em;
+    padding: 0 0.46em;
+  }
+  .purse {
+    min-width: 3.61em;
+    gap: 0.24em;
+    height: 1.77em;
+  }
+  .purse svg {
+    display: none;
+  }
+  .purse .loot {
+    width: 1.93em;
+  }
+  .profileBtn {
+    max-width: 36%;
+    flex: 1;
+  }
+  .profileBtn .portrait {
+    width: 2.45em;
+  }
+  .profileBtn span {
+    width: 4.8em;
+  }
+  .cp-side {
+    width: 96%;
+    left: 2%;
+    top: 16.4%;
+    height: 6.7%;
+    flex-direction: row;
+    gap: 1.3%;
+  }
+  .railbtn {
+    height: 100%;
+    font-size: 1em;
+    border-radius: 0.77em;
+  }
+  .railbtn .loot {
+    width: min(3.85vh, 2.3em);
+  }
+  .cp-right {
+    width: 95%;
+    right: 2.5%;
+    height: 10%;
+    top: 63.5%;
+    flex-direction: row;
+    gap: 2%;
+    transform: none;
+  }
+  .seasonBtn,
+  .newMap {
+    width: 49%;
+    height: 100%;
+    transform: none;
+  }
+  .seasonBtn {
+    padding: 0 3% 1.8%;
+  }
+  .passitems {
+    display: none;
+  }
+  .seasonTitle {
+    height: 68%;
+    font-size: 1.12em;
+  }
+  .seasonTitle i:first-child {
+    width: 2.4em;
+    margin: 0;
+  }
+  .seasonTitle i:last-child {
+    width: 1.7em;
+    margin: -0.73em -0.41em 0 0;
+  }
+  .passbar {
+    height: 27%;
+  }
+  .newMap {
+    padding-bottom: 2%;
+  }
+  .newMap b {
+    font-size: 1.23em;
+  }
+  .cp-dock {
+    top: 75%;
+    height: 23%;
+    flex-direction: column;
+    gap: 8%;
+    align-items: center;
+  }
+  .cp-events {
+    width: 100%;
+    flex: none;
+    height: 43%;
+  }
+  .cp-track {
+    border-radius: 0.67em;
+    font-size: clamp(10px, 2.65vw, 19px);
+    white-space: normal;
+  }
+  .cp-track span {
+    line-height: 1.05;
+  }
+  .cp-track small {
+    display: none;
+  }
+  .cp-track .loot {
+    width: min(2.7em, 4.6vh);
+    margin-bottom: 0.1em;
+  }
+  .startBtn {
+    align-self: end;
+    width: 55%;
+    height: 42%;
+    font-size: min(8vw, 5vh);
+    bottom: 0;
+    transform: rotate(-2deg) skew(-6deg);
+  }
+  .utility {
+    bottom: 4%;
+    gap: 0.3em;
+  }
+  .utilBtn {
+    width: 2.35em;
+    height: 2.35em;
+  }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 1.06) {
+  #home {
+    font-size: clamp(10px, 2.72vh, 14px);
+  }
+  .railbtn {
+    font-size: 1em;
+  }
+  .railbtn .loot {
+    width: 2em;
+  }
+  .cp-track .loot {
+    width: 1.77em;
+  }
+  .utility {
+    bottom: 1.4%;
+  }
+}
+@media (max-width: 370px) {
+  .profileBtn .portrait {
+    display: none;
+  }
+  .cp-header {
+    padding-left: 30%;
+  }
+  .utilBtn {
+    width: 2em;
+    height: 2em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #home button {
+    transition: none;
+  }
+}

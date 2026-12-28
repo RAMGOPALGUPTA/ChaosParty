@@ -49,10 +49,10 @@ function mesh(g, geo, c, x, y, z) {
   return o;
 }
 export function orb(g, c, x, y, z, w, h = w, d = w, lo = false) {
-  const geo = cached(
-    geos,
-    "sphere" + lo,
-    () => new T.SphereGeometry(1, lo ? 9 : 19, lo ? 6 : 13),
+  const geo = cached(geos, "sphere" + lo, () =>
+    lo === "medium"
+      ? new T.SphereGeometry(1, 14, 10)
+      : new T.SphereGeometry(1, lo ? 9 : 19, lo ? 6 : 13),
   );
   const o = mesh(g, geo, c, x, y, z);
   o.scale.set(w, h, d);
@@ -257,7 +257,8 @@ function ear(g, a, b, side, kind, low) {
     bake(e);
   }
 }
-export function chibi(root, index, low = false, hat = 0) {
+export function chibi(root, index, low = false, hat = 0, batch = true) {
+  // On the CPU, reuse indexed shapes instead of expanding and repacking every limb.
   const [a, b, accent, kind] = skins[index],
     g = group(root),
     torso = group(g),
@@ -719,8 +720,8 @@ export function chibi(root, index, low = false, hat = 0) {
       cyl(arm, lower, 0, -0.429, 0, 0.215, 0.094, 16);
       oo(arm, gloves, 0, -0.578, 0.05, 0.225, 0.218, 0.243);
       oo(arm, gloves, -s * 0.118, -0.514, 0.217, 0.101, 0.12, 0.112);
-      bake(arm);
-      bake(foot);
+      if (batch) bake(arm);
+      if (batch) bake(foot);
     }
   } else {
     // Pilot suit, pack and scarf
@@ -791,8 +792,8 @@ export function chibi(root, index, low = false, hat = 0) {
       cyl(arm, accent, 0, -0.333, 0, 0.19, 0.079, 18);
       oo(arm, ink, 0, -0.501, 0.032, 0.211, 0.219, 0.228);
       oo(arm, blue, -s * 0.119, -0.446, 0.187, 0.091, 0.105, 0.09);
-      bake(foot);
-      bake(arm);
+      if (batch) bake(foot);
+      if (batch) bake(arm);
     }
     const smile = mesh(
       head,
@@ -838,12 +839,12 @@ export function chibi(root, index, low = false, hat = 0) {
           0.33 - j * 0.043,
           0.145,
         );
-      bake(fin);
+      if (batch) bake(fin);
     }
   }
-  bake(head);
-  bake(torso);
-  bake(tails);
+  if (batch) bake(head);
+  if (batch) bake(torso);
+  if (batch) bake(tails);
   function pose(t, running = 0, air = false, hit = false, lobby = false) {
     const stride = Math.sin(t * 14) * running,
       breath = Math.sin(t * 2.8);

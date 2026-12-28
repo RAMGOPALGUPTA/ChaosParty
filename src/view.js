@@ -124,7 +124,13 @@ export function lobby(skin, hat = 0) {
     const item = i === 3 ? hat : 0;
     const prior = wardrobe.find((p) => p.id === id && p.item === item);
     if (prior) return prior;
-    const outfit = chibi(world, id, false, item);
+    const outfit = chibi(
+      world,
+      id,
+      context ? false : "medium",
+      item,
+      !!context,
+    );
     if (context && quality) scatter(outfit.g);
     const shade = shadow(world, 0, 0, 0, 1, 1);
     shade.rotation.x = -1.35;
@@ -941,7 +947,7 @@ function update(s, dt) {
   });
   for (let p of s.players) {
     const m = (players[p.id] ??= {
-      ...chibi(world, p.skin, true, p.hat),
+      ...chibi(world, p.skin, true, p.hat, !!context),
       shade: shadow(world, 0, 0.087, 0, 0.87, 0.88),
       pulse: hoop(world, "#fffc4f", 0, 0, 0, 1, 0.056),
       shield: hoop(world, "#ffdf00", 0, 0, 0, 0.839, 0.043),

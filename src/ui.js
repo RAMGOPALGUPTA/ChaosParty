@@ -199,9 +199,10 @@ const accountLink = (text, path) =>
   `<a class="accountLink" target="_top" href="/${path}-with-chatgpt?return_to=%2F">${text}</a>`;
 export function accountPanel() {
   if (cloud.state === "local") return profile();
+  const rounds = u.games === 1 ? "1 round" : u.games + " rounds";
   let body = "";
   if (cloud.signed) {
-    body = `<div class="identity">${mini(u.skin)}<div>${u.name}<small>Level ${levelText()} · ${u.games} rounds</small></div></div>`;
+    body = `<div class="identity">${mini(u.skin)}<div>${u.name}<small>Level ${levelText()} · ${rounds}</small></div></div>`;
     if (cloud.state === "conflict") {
       body +=
         "<p>Another tab or device has a newer save. Choose the copy to keep. This replaces the other copy.</p>" +
@@ -223,7 +224,7 @@ export function accountPanel() {
       btn("profile", "Edit nickname", "small");
   } else {
     body =
-      `<div class="identity">${mini(u.skin)}<div>${u.name}<small>Guest · Level ${levelText()} · ${u.games} rounds</small></div></div><p>Sign in with ChatGPT to keep your progress across devices. Choose <b>Google</b> or <b>email</b> on the next screen. New players can create an account there.</p>` +
+      `<div class="identity">${mini(u.skin)}<div>${u.name}<small>Guest · Level ${levelText()} · ${rounds}</small></div></div><p>Sign in with ChatGPT to keep your progress across devices. Choose <b>Google</b> or <b>email</b> on the next screen. New players can create an account there.</p>` +
       accountLink("Sign in or sign up", "signin") +
       "<small>A new save starts with this guest’s progress. Returning players load their existing save. Your guest profile stays on this device.</small>" +
       btn("profile", "Edit guest nickname", "small") +

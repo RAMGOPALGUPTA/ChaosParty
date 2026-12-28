@@ -139,13 +139,7 @@ export class Software {
     );
   }
   renderMesh(o, cam, fog) {
-    const geo = o.geometry,
-      indexed = pack(geo),
-      attr = indexed.attributes,
-      pos = attr.position.array,
-      norm = attr.normal.array,
-      col = attr.color?.array,
-      mat = o.material;
+    const geo = o.geometry;
     mv.multiplyMatrices(cam.matrixWorldInverse, o.matrixWorld);
     if (!geo.boundingSphere) geo.computeBoundingSphere();
     const sp = geo.boundingSphere,
@@ -167,6 +161,12 @@ export class Software {
         (cz + radius) / P[0]
     )
       return;
+    const indexed = pack(geo),
+      attr = indexed.attributes,
+      pos = attr.position.array,
+      norm = attr.normal.array,
+      col = attr.color?.array,
+      mat = o.material;
     const e = mvp.multiplyMatrices(cam.projectionMatrix, mv).elements;
     const a = normal.getNormalMatrix(o.matrixWorld).elements;
     if (this.v.length < pos.length * 2)
@@ -215,7 +215,7 @@ export class Software {
         spec *= spec;
         spec *= spec;
         spec *= spec;
-        const glow = 0.16 * spec + 0.29 * rim ** 4;
+        const glow = 0.16 * spec + 0.29 * rim * rim * rim * rim;
         const ambient = 0.45 + ny * 0.16;
         R = R * (ambient + 0.86 * key + 0.46 * rim) + glow;
         G =
@@ -285,10 +285,11 @@ export class Software {
             const f =
                 1 - 0.52 * Math.max(0, 1 - red * red - green * green) ** 2,
               q = data[p];
-            if (!q) {
-              // On the transparent menu canvas, let the floor show through.
-              const alpha = Math.round((1 - f) * 235);
-              if (alpha) data[p] = (alpha << 24) | 0x551024;
+            if ((q >>> 24) < 255) {
+              // Cast members overlap. Keep the darker soft shadow without turning
+              // an existing translucent pixel into an opaque patch.
+              const amount = Math.round((1 - f) * 235);
+              if (amount > (q >>> 24)) data[p] = (amount << 24) | 0x551024;
               continue;
             }
             red = (q & 255) * f;

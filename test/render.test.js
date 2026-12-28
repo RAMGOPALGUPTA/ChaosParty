@@ -33,6 +33,23 @@ test("every map and all hats draw nonempty frames without WebGL", async () => {
     devicePixelRatio: 1,
     document: { querySelector: () => surface, createElement: canvas },
   });
+  const { Software } = await import("../src/software.js");
+  const { shadow } = await import("../src/art.js");
+  const { Scene, PerspectiveCamera } = await import("three");
+  const renderer = new Software(canvas());
+  renderer.setSize(320, 180);
+  const stage = new Scene();
+  const camera = new PerspectiveCamera(60, 320 / 180, 0.1, 10);
+  camera.position.set(0, 3, 0);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(0, 0, 0);
+  for (const x of [-0.25, 0.25]) shadow(stage, x, 0, 0, 1);
+  renderer.render(stage, camera);
+  const centerAlpha = frame[(90 * 320 + 160) * 4 + 3];
+  assert.ok(
+    centerAlpha > 0 && centerAlpha < 255,
+    "overlapping shadows stay translucent",
+  );
   const { course, lobby, draw } = await import("../src/view.js");
   function paint(state, ids) {
     frame = undefined;

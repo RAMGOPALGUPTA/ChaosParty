@@ -131,7 +131,7 @@ let ghost = null,
   highlight = null,
   lastCapture = 0,
   replay = null;
-let lastMenuFrame = -1000,
+let nextMenuFrame = 0,
   match,
   prediction,
   lastInput = {},
@@ -834,9 +834,15 @@ function frame(now) {
     draw(frame.t, dt, frame, highlight.ids);
     if (replay.at > frames.at(-1).t + 0.5) stopReplay();
   } else if (!match) {
-    if (!dialog.open && now - lastMenuFrame > 32) {
+    if (!dialog.open && !document.hidden && now >= nextMenuFrame) {
+      const began = performance.now();
       draw(now * 0.001, dt);
-      lastMenuFrame = now;
+      // Leave the event loop time for taps on devices with slow software rendering.
+      const cost = performance.now() - began;
+      nextMenuFrame = Math.max(
+        now + 32,
+        began + cost + Math.min(86, cost * 0.45),
+      );
     }
     if (room?.quick)
       textOf(
@@ -887,6 +893,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 function pick(i) {
+  nextMenuFrame = 0;
   u.skin = (i + roster.length) % roster.length;
   save();
   lobby(u.skin, u.hat);
